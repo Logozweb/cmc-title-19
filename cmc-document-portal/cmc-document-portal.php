@@ -42,11 +42,13 @@ class CMC_Document_Portal {
         add_action('wp_ajax_cmc_portal_resend_verify', array($this, 'ajax_resend_verify'));
         add_action('wp_ajax_cmc_portal_logout', array($this, 'ajax_logout'));
 
-        // User & CEO Document AJAX
+        // CEO Review & Delete AJAX
         add_action('wp_ajax_cmc_portal_upload', array($this, 'ajax_upload'));
         add_action('wp_ajax_cmc_portal_get_data', array($this, 'ajax_get_data'));
         add_action('wp_ajax_cmc_portal_mark_seen', array($this, 'ajax_mark_seen'));
         add_action('wp_ajax_cmc_portal_review', array($this, 'ajax_review'));
+        add_action('wp_ajax_cmc_portal_delete_doc', array($this, 'ajax_delete_doc'));
+        add_action('wp_ajax_cmc_portal_delete_user', array($this, 'ajax_delete_user'));
         add_action('wp_ajax_cmc_portal_mark_notif_read', array($this, 'ajax_mark_notif_read'));
     }
 
@@ -77,7 +79,7 @@ class CMC_Document_Portal {
     }
 
     public function maybe_create_tables() {
-        if (get_option('cmc_portal_db_version') !== '1.1.0') {
+        if (get_option('cmc_portal_db_version') !== '1.2.0') {
             $this->create_tables();
             $this->protect_upload_dir();
             if (!get_role('cmc_portal_user')) {
@@ -86,7 +88,7 @@ class CMC_Document_Portal {
             if (!get_role('cmc_ceo')) {
                 add_role('cmc_ceo', 'Portal CEO Reviewer', array('read' => true, 'cmc_ceo_reviewer' => true));
             }
-            update_option('cmc_portal_db_version', '1.1.0');
+            update_option('cmc_portal_db_version', '1.2.0');
         }
     }
 
@@ -104,7 +106,7 @@ class CMC_Document_Portal {
             id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
             user_id BIGINT(20) UNSIGNED NOT NULL,
             title VARCHAR(255) NOT NULL,
-            purpose VARCHAR(255) NOT NULL DEFAULT '',
+            purpose TEXT NOT NULL,
             file_name VARCHAR(255) NOT NULL,
             file_path VARCHAR(500) NOT NULL,
             mime_type VARCHAR(100) NOT NULL,
@@ -425,7 +427,7 @@ class CMC_Document_Portal {
         }
 
         $title   = sanitize_text_field($_POST['title'] ?? '');
-        $purpose = sanitize_text_field($_POST['purpose'] ?? '');
+        $purpose = sanitize_textarea_field($_POST['purpose'] ?? '');
 
         if (empty($title) || empty($purpose)) {
             wp_send_json_error(array('message' => 'Document title and purpose/reason are required.'));
@@ -632,10 +634,75 @@ class CMC_Document_Portal {
         wp_send_json_success(array('message' => 'Document marked as ' . $label . '.'));
     }
 
+    public function ajax_delete_doc() {
+        check_ajax_referer('cmc_portal_nonce', 'nonce');
+        if (!$this->is_ceo()) {
+            wp_send_json_error(array('message' => 'Unauthorized'));
+        }
+        $doc_id = intval($_POST['doc_id'] ?? 0);
+        if (!$doc_id) wp_send_json_error(array('message' => 'Invalid document ID.'));
+
+        global $wpdb;
+        $docs_table   = $wpdb->prefix . 'cmc_portal_documents';
+        $notifs_table = $wpdb->prefix . 'cmc_portal_notifications';
+
+        $doc = $wpdb->get_row($wpdb->prepare("SELECT * FROM $docs_table WHERE id = %d", $doc_id));
+        if (!$doc) {
+            wp_send_json_error(array('message' => 'Document not found.'));
+        }
+
+        $file_path = trailingslashit($this->get_upload_dir()) . $doc->file_path;
+        if (file_exists($file_path)) {
+            @unlink($file_path);
+        }
+
+        $wpdb->delete($notifs_table, array('document_id' => $doc_id), array('%d'));
+        $wpdb->delete($docs_table, array('id' => $doc_id), array('%d'));
+        $this->log_audit('delete_doc', $doc_id, 'CEO deleted document: ' . $doc->title);
+
+        wp_send_json_success(array('message' => 'Document deleted.'));
+    }
+
+    public function ajax_delete_user() {
+        check_ajax_referer('cmc_portal_nonce', 'nonce');
+        if (!$this->is_ceo()) {
+            wp_send_json_error(array('message' => 'Unauthorized'));
+        }
+        $target_uid = intval($_POST['user_id'] ?? 0);
+        if (!$target_uid || $target_uid === get_current_user_id()) {
+            wp_send_json_error(array('message' => 'Invalid user ID.'));
+        }
+        if (user_can($target_uid, 'manage_options')) {
+            wp_send_json_error(array('message' => 'Cannot delete an administrator account.'));
+        }
+
+        global $wpdb;
+        $docs_table   = $wpdb->prefix . 'cmc_portal_documents';
+        $notifs_table = $wpdb->prefix . 'cmc_portal_notifications';
+
+        $user_docs = $wpdb->get_results($wpdb->prepare("SELECT * FROM $docs_table WHERE user_id = %d", $target_uid));
+        foreach ($user_docs as $ud) {
+            $fp = trailingslashit($this->get_upload_dir()) . $ud->file_path;
+            if (file_exists($fp)) @unlink($fp);
+        }
+
+        $wpdb->delete($docs_table, array('user_id' => $target_uid), array('%d'));
+        $wpdb->delete($notifs_table, array('user_id' => $target_uid), array('%d'));
+
+        require_once(ABSPATH . 'wp-admin/includes/user.php');
+        wp_delete_user($target_uid);
+        $this->log_audit('delete_user', 0, 'CEO deleted user ID: ' . $target_uid);
+
+        wp_send_json_success(array('message' => 'User and their documents deleted.'));
+    }
+
     private function send_portal_email($to, $subject, $html_body) {
+        $from_email = (strtolower($to) === strtolower(CMC_PORTAL_CEO_EMAIL))
+            ? 'portal@cmctitle19.com'
+            : CMC_PORTAL_CEO_EMAIL;
         $headers = array(
             'Content-Type: text/html; charset=UTF-8',
-            'From: Compass Title19 Consultants <' . CMC_PORTAL_CEO_EMAIL . '>',
+            'From: Compass Title19 Consultants <' . $from_email . '>',
             'Reply-To: Compass Title19 Consultants <' . CMC_PORTAL_CEO_EMAIL . '>',
         );
         return wp_mail($to, $subject, $html_body, $headers);
@@ -1132,6 +1199,7 @@ class CMC_Document_Portal {
                             <th>Phone</th>
                             <th>Registered</th>
                             <th>Documents</th>
+                            <th>Actions</th>
                           </tr>
                         </thead>
                         <tbody id="cmc-users-tbody">
@@ -1406,7 +1474,7 @@ class CMC_Document_Portal {
                   '<td data-label="Actions" class="cmc-p-actions">' +
                     '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> View</a>' +
                     '<a class="cmc-p-sm-btn" href="' + d.download_url + '"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Download</a>' +
-                    (isCeo ? '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="window.cmcOpenReview(' + d.id + ', \'approved\')">Approve</button><button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="window.cmcOpenReview(' + d.id + ', \'disapproved\')">Disapprove</button>' : '') +
+                    (isCeo ? '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="window.cmcOpenReview(' + d.id + ', \'approved\')">Approve</button><button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="window.cmcOpenReview(' + d.id + ', \'disapproved\')">Disapprove</button><button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete</button>' : '') +
                   '</td>' +
                 '</tr>';
               }).join('');
@@ -1439,7 +1507,7 @@ class CMC_Document_Portal {
                 const uTbody = document.getElementById('cmc-users-tbody');
                 if (uTbody) {
                   uTbody.innerHTML = !allUsers.length
-                    ? '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:32px;">No registered portal users yet.</td></tr>'
+                    ? '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:32px;">No registered portal users yet.</td></tr>'
                     : allUsers.map(function(u) {
                         return '<tr>' +
                           '<td data-label="Name"><strong>' + esc(u.name) + '</strong></td>' +
@@ -1447,6 +1515,7 @@ class CMC_Document_Portal {
                           '<td data-label="Phone">' + esc(u.phone || '—') + '</td>' +
                           '<td data-label="Registered">' + esc(u.registered) + '</td>' +
                           '<td data-label="Documents"><strong>' + esc(String(u.doc_count)) + '</strong></td>' +
+                          '<td data-label="Actions"><button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteUser(' + u.id + ', this)">Delete User</button></td>' +
                         '</tr>';
                       }).join('');
                 }
@@ -1476,6 +1545,28 @@ class CMC_Document_Portal {
               document.getElementById('cmc-review-title').textContent = (status === 'approved' ? 'Approve Document' : 'Disapprove Document');
               document.getElementById('cmc-review-note').value = '';
               document.getElementById('cmc-review-modal').classList.add('open');
+            };
+
+            window.cmcDeleteDoc = async function(id, btn) {
+              if (!confirm('Are you sure you want to permanently delete this document?')) return;
+              setBtnLoading(btn, true, 'Deleting...');
+              const fd = new FormData();
+              fd.append('action', 'cmc_portal_delete_doc');
+              fd.append('nonce', nonce);
+              fd.append('doc_id', id);
+              await fetch(ajaxUrl, { method: 'POST', body: fd });
+              loadData();
+            };
+
+            window.cmcDeleteUser = async function(uid, btn) {
+              if (!confirm('Are you sure you want to delete this user and all their uploaded documents?')) return;
+              setBtnLoading(btn, true, 'Deleting...');
+              const fd = new FormData();
+              fd.append('action', 'cmc_portal_delete_user');
+              fd.append('nonce', nonce);
+              fd.append('user_id', uid);
+              await fetch(ajaxUrl, { method: 'POST', body: fd });
+              loadData();
             };
 
             loadData();
