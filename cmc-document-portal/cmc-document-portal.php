@@ -37,6 +37,7 @@ class CMC_Document_Portal {
         // Auth AJAX
         add_action('wp_ajax_nopriv_cmc_portal_register', array($this, 'ajax_register'));
         add_action('wp_ajax_nopriv_cmc_portal_login', array($this, 'ajax_login'));
+        add_action('wp_ajax_nopriv_cmc_portal_forgot', array($this, 'ajax_forgot_password'));
         add_action('wp_ajax_cmc_portal_logout', array($this, 'ajax_logout'));
 
         // User & CEO Document AJAX
@@ -64,16 +65,26 @@ class CMC_Document_Portal {
         if (!get_role('cmc_portal_user')) {
             add_role('cmc_portal_user', 'Portal Client', array('read' => true));
         }
+        if (!get_role('cmc_ceo')) {
+            add_role('cmc_ceo', 'Portal CEO Reviewer', array('read' => true, 'cmc_ceo_reviewer' => true));
+        }
+        $admin = get_role('administrator');
+        if ($admin && !$admin->has_cap('cmc_ceo_reviewer')) {
+            $admin->add_cap('cmc_ceo_reviewer');
+        }
     }
 
     public function maybe_create_tables() {
-        if (get_option('cmc_portal_db_version') !== CMC_PORTAL_VERSION) {
+        if (get_option('cmc_portal_db_version') !== '1.1.0') {
             $this->create_tables();
             $this->protect_upload_dir();
             if (!get_role('cmc_portal_user')) {
                 add_role('cmc_portal_user', 'Portal Client', array('read' => true));
             }
-            update_option('cmc_portal_db_version', CMC_PORTAL_VERSION);
+            if (!get_role('cmc_ceo')) {
+                add_role('cmc_ceo', 'Portal CEO Reviewer', array('read' => true, 'cmc_ceo_reviewer' => true));
+            }
+            update_option('cmc_portal_db_version', '1.1.0');
         }
     }
 
@@ -83,6 +94,7 @@ class CMC_Document_Portal {
 
         $docs_table = $wpdb->prefix . 'cmc_portal_documents';
         $notifs_table = $wpdb->prefix . 'cmc_portal_notifications';
+        $audit_table = $wpdb->prefix . 'cmc_portal_audit_log';
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
 
@@ -117,11 +129,65 @@ class CMC_Document_Portal {
             KEY is_read (is_read)
         ) $charset_collate;";
 
+        $sql_audit = "CREATE TABLE $audit_table (
+            id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+            document_id BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+            action VARCHAR(50) NOT NULL,
+            ip_address VARCHAR(64) NOT NULL DEFAULT '',
+            details TEXT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY user_id (user_id),
+            KEY action (action)
+        ) $charset_collate;";
+
         dbDelta($sql_docs);
         dbDelta($sql_notifs);
+        dbDelta($sql_audit);
+    }
+
+    private function get_client_ip() {
+        return sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    }
+
+    private function check_rate_limit($action_key, $max_attempts = 5) {
+        $key = 'cmc_rl_' . md5($action_key . '_' . $this->get_client_ip());
+        $attempts = intval(get_transient($key));
+        return $attempts < $max_attempts;
+    }
+
+    private function record_rate_limit_hit($action_key, $window_seconds = 900) {
+        $key = 'cmc_rl_' . md5($action_key . '_' . $this->get_client_ip());
+        $attempts = intval(get_transient($key));
+        set_transient($key, $attempts + 1, $window_seconds);
+    }
+
+    private function log_audit($action, $doc_id = 0, $details = '', $user_id = null) {
+        global $wpdb;
+        if ($user_id === null) $user_id = get_current_user_id();
+        $wpdb->insert(
+            $wpdb->prefix . 'cmc_portal_audit_log',
+            array(
+                'user_id'     => intval($user_id),
+                'document_id' => intval($doc_id),
+                'action'      => sanitize_text_field($action),
+                'ip_address'  => $this->get_client_ip(),
+                'details'     => sanitize_text_field($details),
+                'created_at'  => current_time('mysql'),
+            ),
+            array('%d', '%d', '%s', '%s', '%s', '%s')
+        );
     }
 
     private function get_upload_dir() {
+        $above_root = trailingslashit(dirname(ABSPATH)) . 'cmc-portal-docs';
+        if (is_dir($above_root) && is_writable($above_root)) {
+            return $above_root;
+        }
+        if (is_writable(dirname(ABSPATH)) && @wp_mkdir_p($above_root)) {
+            return $above_root;
+        }
         $upload = wp_upload_dir();
         return trailingslashit($upload['basedir']) . 'cmc-portal-docs';
     }
@@ -150,13 +216,17 @@ class CMC_Document_Portal {
             $user_id = get_current_user_id();
         }
         if (!$user_id) return false;
-        if (user_can($user_id, 'manage_options')) return true;
+        if (user_can($user_id, 'manage_options') || user_can($user_id, 'cmc_ceo_reviewer')) return true;
         $user = get_userdata($user_id);
         return ($user && strtolower($user->user_email) === strtolower(CMC_PORTAL_CEO_EMAIL));
     }
 
     public function ajax_register() {
         check_ajax_referer('cmc_portal_nonce', 'nonce');
+
+        if (!$this->check_rate_limit('register', 5)) {
+            wp_send_json_error(array('message' => 'Too many registration attempts. Please try again in 15 minutes.'));
+        }
 
         $name     = sanitize_text_field($_POST['name'] ?? '');
         $email    = sanitize_email($_POST['email'] ?? '');
@@ -165,6 +235,9 @@ class CMC_Document_Portal {
 
         if (empty($name) || empty($email) || empty($phone) || empty($password)) {
             wp_send_json_error(array('message' => 'All fields are required.'));
+        }
+        if (strlen($password) < 8 || !preg_match('/[A-Za-z]/', $password) || !preg_match('/[0-9]/', $password)) {
+            wp_send_json_error(array('message' => 'Password must be at least 8 characters and include both letters and numbers.'));
         }
         if (!is_email($email)) {
             wp_send_json_error(array('message' => 'Please enter a valid email address.'));
@@ -210,12 +283,17 @@ class CMC_Document_Portal {
         // Auto-login
         wp_set_current_user($user_id);
         wp_set_auth_cookie($user_id, true);
+        $this->log_audit('register', 0, 'New portal user registered', $user_id);
 
         wp_send_json_success(array('message' => 'Registration successful! Loading your portal...'));
     }
 
     public function ajax_login() {
         check_ajax_referer('cmc_portal_nonce', 'nonce');
+
+        if (!$this->check_rate_limit('login', 5)) {
+            wp_send_json_error(array('message' => 'Too many failed login attempts. Please try again in 15 minutes.'));
+        }
 
         $identifier = sanitize_text_field($_POST['identifier'] ?? '');
         $password   = $_POST['password'] ?? '';
@@ -245,13 +323,34 @@ class CMC_Document_Portal {
         }
 
         if (!$user || !wp_check_password($password, $user->data->user_pass, $user->ID)) {
+            $this->record_rate_limit_hit('login', 900);
+            $this->log_audit('login_failed', 0, 'Failed login attempt for: ' . $identifier, 0);
             wp_send_json_error(array('message' => 'Invalid email/phone or password.'));
         }
 
         wp_set_current_user($user->ID);
         wp_set_auth_cookie($user->ID, true);
+        $this->log_audit('login', 0, 'User signed in', $user->ID);
 
         wp_send_json_success(array('message' => 'Signed in! Loading your portal...'));
+    }
+
+    public function ajax_forgot_password() {
+        check_ajax_referer('cmc_portal_nonce', 'nonce');
+        if (!$this->check_rate_limit('forgot', 3)) {
+            wp_send_json_error(array('message' => 'Too many reset requests. Please try again in 15 minutes.'));
+        }
+        $email = sanitize_email($_POST['email'] ?? '');
+        if (empty($email) || !is_email($email)) {
+            wp_send_json_error(array('message' => 'Please enter a valid email address.'));
+        }
+        $this->record_rate_limit_hit('forgot', 900);
+        $user = get_user_by('email', $email);
+        if ($user) {
+            retrieve_password($user->user_login);
+            $this->log_audit('password_reset_requested', 0, 'Password reset email sent', $user->ID);
+        }
+        wp_send_json_success(array('message' => 'If an account exists for that email, a password reset link has been sent.'));
     }
 
     public function ajax_logout() {
@@ -287,10 +386,25 @@ class CMC_Document_Portal {
             wp_send_json_error(array('message' => 'Allowed file types: PDF, DOC, DOCX, JPG, PNG.'));
         }
 
+        // Server-side magic-byte / MIME verification
+        $checked = wp_check_filetype_and_ext($file['tmp_name'], $file['name']);
+        if (empty($checked['ext']) || !in_array(strtolower($checked['ext']), $allowed_exts, true)) {
+            wp_send_json_error(array('message' => 'File content does not match an allowed document or image type.'));
+        }
+        $detected_mime = $checked['type'];
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $finfo_mime = finfo_file($finfo, $file['tmp_name']);
+                finfo_close($finfo);
+                if ($finfo_mime) $detected_mime = $finfo_mime;
+            }
+        }
+
         $this->protect_upload_dir();
         $dir = $this->get_upload_dir();
-        $safe_name = wp_unique_filename($dir, sanitize_file_name($file['name']));
-        $dest = trailingslashit($dir) . $safe_name;
+        $disk_name = wp_generate_uuid4() . '.' . $ext;
+        $dest = trailingslashit($dir) . $disk_name;
 
         if (!move_uploaded_file($file['tmp_name'], $dest)) {
             wp_send_json_error(array('message' => 'Failed to save uploaded file.'));
@@ -308,28 +422,24 @@ class CMC_Document_Portal {
                 'title'      => $title,
                 'purpose'    => $purpose,
                 'file_name'  => sanitize_file_name($file['name']),
-                'file_path'  => $safe_name,
-                'mime_type'  => sanitize_mime_type($file['type']),
+                'file_path'  => $disk_name,
+                'mime_type'  => sanitize_mime_type($detected_mime),
                 'file_size'  => intval($file['size']),
                 'status'     => 'pending',
                 'created_at' => current_time('mysql'),
             ),
             array('%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
         );
+        $new_doc_id = $wpdb->insert_id;
+        $this->log_audit('upload', $new_doc_id, 'Uploaded: ' . sanitize_file_name($file['name']), $user_id);
 
-        // Notify CEO via email
-        $subject = 'New Client Document Uploaded: ' . $title;
+        // Minimal-PII notification to CEO
+        $subject = 'New Client Document Ready for Review';
         $body_html = $this->build_email_html(
             'New Document Uploaded',
-            '<p>A new document has been submitted to the Compass Title19 Client Portal for your review.</p>'
-            . '<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">'
-            . '<tr><td style="padding:8px 0;color:#64748b;width:140px;">Client</td><td style="padding:8px 0;font-weight:600;color:#0f172a;">' . esc_html($user->display_name) . ' (' . esc_html($user->user_email) . ')</td></tr>'
-            . '<tr><td style="padding:8px 0;color:#64748b;">Phone</td><td style="padding:8px 0;color:#0f172a;">' . esc_html(get_user_meta($user_id, 'cmc_portal_phone', true)) . '</td></tr>'
-            . '<tr><td style="padding:8px 0;color:#64748b;">Document Title</td><td style="padding:8px 0;font-weight:600;color:#1E3F70;">' . esc_html($title) . '</td></tr>'
-            . '<tr><td style="padding:8px 0;color:#64748b;">Purpose</td><td style="padding:8px 0;color:#0f172a;">' . esc_html($purpose) . '</td></tr>'
-            . '<tr><td style="padding:8px 0;color:#64748b;">File Name</td><td style="padding:8px 0;color:#0f172a;">' . esc_html(sanitize_file_name($file['name'])) . '</td></tr>'
-            . '</table>',
-            'Review Document in Portal',
+            '<p>A client has uploaded a new document to the Compass Title19 Client Portal.</p>'
+            . '<p>For privacy and security, please sign in to the portal to view, download, and review the submission.</p>',
+            'Sign In to Review',
             home_url('/client-portal/')
         );
 
@@ -506,12 +616,12 @@ class CMC_Document_Portal {
         $user = get_userdata($user_id);
         if ($user && !empty($user->user_email)) {
             $body_html = $this->build_email_html(
-                $email_subject,
-                '<p>Hello ' . esc_html($user->display_name) . ',</p><p>' . esc_html($message) . '</p>',
+                'Portal Status Update',
+                '<p>Hello ' . esc_html($user->display_name) . ',</p><p>There is a new status update on your document in the Compass Title19 Client Portal. For your privacy, please sign in to view the details and any feedback.</p>',
                 'Open Client Portal',
                 home_url('/client-portal/')
             );
-            $this->send_portal_email($user->user_email, $email_subject . ' - Compass Title19', $body_html);
+            $this->send_portal_email($user->user_email, 'Document Status Update - Compass Title19', $body_html);
         }
     }
 
@@ -565,6 +675,7 @@ class CMC_Document_Portal {
             );
             $this->notify_user($doc->user_id, $doc_id, 'Your document "' . $doc->title . '" was seen by the CEO.', 'Document Seen by CEO: ' . $doc->title);
         }
+        $this->log_audit($mode, $doc_id, 'File ' . $mode, $user_id);
 
         $file_path = trailingslashit($this->get_upload_dir()) . $doc->file_path;
         if (!file_exists($file_path)) {
@@ -758,7 +869,21 @@ class CMC_Document_Portal {
                       <label>Password</label>
                       <input type="password" name="password" required placeholder="Enter your password">
                     </div>
+                    <div style="text-align:right;margin-bottom:14px;">
+                      <a href="#" id="cmc-show-forgot" style="font-size:13px;color:#1E3F70;font-weight:600;text-decoration:none;">Forgot Password?</a>
+                    </div>
                     <button type="submit" class="cmc-p-btn cmc-p-btn-navy" style="width:100%;">Sign In</button>
+                  </form>
+
+                  <form id="cmc-forgot-form" style="display:none;">
+                    <div class="cmc-p-field">
+                      <label>Account Email Address</label>
+                      <input type="email" name="email" required placeholder="you@example.com">
+                    </div>
+                    <button type="submit" class="cmc-p-btn cmc-p-btn-navy" style="width:100%;margin-bottom:10px;">Send Reset Link</button>
+                    <div style="text-align:center;">
+                      <a href="#" id="cmc-back-login" style="font-size:13px;color:#64748b;font-weight:600;text-decoration:none;">Back to Sign In</a>
+                    </div>
                   </form>
 
                   <form id="cmc-register-form" style="display:none;">
@@ -989,14 +1114,29 @@ class CMC_Document_Portal {
               const msgBox = document.getElementById('cmc-auth-msg');
               const loginForm = document.getElementById('cmc-login-form');
               const regForm = document.getElementById('cmc-register-form');
+              const forgotForm = document.getElementById('cmc-forgot-form');
 
               openBtn.addEventListener('click', () => modal.classList.add('open'));
               closeBtn.addEventListener('click', () => modal.classList.remove('open'));
+              document.getElementById('cmc-show-forgot').addEventListener('click', e => {
+                e.preventDefault();
+                msgBox.className = 'cmc-p-msg';
+                loginForm.style.display = 'none';
+                regForm.style.display = 'none';
+                forgotForm.style.display = 'block';
+              });
+              document.getElementById('cmc-back-login').addEventListener('click', e => {
+                e.preventDefault();
+                msgBox.className = 'cmc-p-msg';
+                forgotForm.style.display = 'none';
+                loginForm.style.display = 'block';
+              });
               document.querySelectorAll('.cmc-p-tab').forEach(tab => {
                 tab.addEventListener('click', () => {
                   document.querySelectorAll('.cmc-p-tab').forEach(t => t.classList.remove('active'));
                   tab.classList.add('active');
                   msgBox.className = 'cmc-p-msg';
+                  forgotForm.style.display = 'none';
                   loginForm.style.display = (tab.dataset.tab === 'login') ? 'block' : 'none';
                   regForm.style.display = (tab.dataset.tab === 'register') ? 'block' : 'none';
                 });
@@ -1025,8 +1165,24 @@ class CMC_Document_Portal {
               }
               loginForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(loginForm, 'cmc_portal_login'); });
               regForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(regForm, 'cmc_portal_register'); });
+              forgotForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(forgotForm, 'cmc_portal_forgot'); });
               return;
             }
+
+            // 30-minute idle session timeout
+            let idleTimer;
+            function resetIdleTimer() {
+              clearTimeout(idleTimer);
+              idleTimer = setTimeout(async () => {
+                const fd = new FormData();
+                fd.append('action', 'cmc_portal_logout');
+                fd.append('nonce', nonce);
+                await fetch(ajaxUrl, { method: 'POST', body: fd });
+                window.location.reload();
+              }, 30 * 60 * 1000);
+            }
+            ['mousemove', 'keydown', 'click', 'scroll'].forEach(evt => document.addEventListener(evt, resetIdleTimer, { passive: true }));
+            resetIdleTimer();
 
             document.getElementById('cmc-logout-btn').addEventListener('click', async function() {
               setBtnLoading(this, true, 'Signing Out...');
