@@ -30,6 +30,7 @@ class CMC_Document_Portal {
 
         add_action('init', array($this, 'maybe_create_tables'));
         add_action('init', array($this, 'handle_file_stream'));
+        add_action('init', array($this, 'handle_email_verification'));
         add_filter('show_admin_bar', array($this, 'hide_admin_bar_for_non_admins'));
         add_action('admin_init', array($this, 'restrict_wp_admin_for_non_admins'));
         add_shortcode('cmc_document_portal', array($this, 'render_portal_shortcode'));
@@ -38,6 +39,7 @@ class CMC_Document_Portal {
         add_action('wp_ajax_nopriv_cmc_portal_register', array($this, 'ajax_register'));
         add_action('wp_ajax_nopriv_cmc_portal_login', array($this, 'ajax_login'));
         add_action('wp_ajax_nopriv_cmc_portal_forgot', array($this, 'ajax_forgot_password'));
+        add_action('wp_ajax_cmc_portal_resend_verify', array($this, 'ajax_resend_verify'));
         add_action('wp_ajax_cmc_portal_logout', array($this, 'ajax_logout'));
 
         // User & CEO Document AJAX
@@ -280,12 +282,18 @@ class CMC_Document_Portal {
         update_user_meta($user_id, 'cmc_portal_phone', $phone);
         update_user_meta($user_id, 'cmc_portal_phone_norm', $norm_phone);
 
+        // Email verification token
+        $verify_token = wp_generate_password(32, false);
+        update_user_meta($user_id, 'cmc_portal_email_verified', '0');
+        update_user_meta($user_id, 'cmc_portal_verify_token', $verify_token);
+        $this->send_verification_email($user_id, $email, $name, $verify_token);
+
         // Auto-login
         wp_set_current_user($user_id);
         wp_set_auth_cookie($user_id, true);
-        $this->log_audit('register', 0, 'New portal user registered', $user_id);
+        $this->log_audit('register', 0, 'New portal user registered (pending email verification)', $user_id);
 
-        wp_send_json_success(array('message' => 'Registration successful! Loading your portal...'));
+        wp_send_json_success(array('message' => 'Registration successful! Please check your email to verify your account.'));
     }
 
     public function ajax_login() {
@@ -359,10 +367,61 @@ class CMC_Document_Portal {
         wp_send_json_success(array('message' => 'Logged out.'));
     }
 
+    private function send_verification_email($user_id, $email, $name, $token) {
+        $verify_url = add_query_arg(array(
+            'cmc_verify_email' => $token,
+            'uid'              => $user_id,
+        ), home_url('/client-portal/'));
+
+        $body_html = $this->build_email_html(
+            'Verify Your Email Address',
+            '<p>Hello ' . esc_html($name) . ',</p>'
+            . '<p>Thank you for registering for the Compass Title19 Client Portal. Please verify your email address to enable document uploads.</p>',
+            'Verify Email Address',
+            $verify_url
+        );
+        $this->send_portal_email($email, 'Verify Your Email - Compass Title19', $body_html);
+    }
+
+    public function handle_email_verification() {
+        if (empty($_GET['cmc_verify_email']) || empty($_GET['uid'])) return;
+
+        $uid   = intval($_GET['uid']);
+        $token = sanitize_text_field($_GET['cmc_verify_email']);
+        $saved = get_user_meta($uid, 'cmc_portal_verify_token', true);
+
+        if ($saved && hash_equals($saved, $token)) {
+            update_user_meta($uid, 'cmc_portal_email_verified', '1');
+            delete_user_meta($uid, 'cmc_portal_verify_token');
+            $this->log_audit('email_verified', 0, 'User verified email address', $uid);
+            wp_safe_redirect(add_query_arg('verified', '1', home_url('/client-portal/')));
+            exit;
+        }
+        wp_safe_redirect(add_query_arg('verified', '0', home_url('/client-portal/')));
+        exit;
+    }
+
+    public function ajax_resend_verify() {
+        check_ajax_referer('cmc_portal_nonce', 'nonce');
+        if (!is_user_logged_in()) wp_send_json_error(array('message' => 'Please sign in first.'));
+        if (!$this->check_rate_limit('resend_verify', 3)) {
+            wp_send_json_error(array('message' => 'Too many requests. Please wait 15 minutes.'));
+        }
+        $this->record_rate_limit_hit('resend_verify', 900);
+        $user = wp_get_current_user();
+        $token = wp_generate_password(32, false);
+        update_user_meta($user->ID, 'cmc_portal_verify_token', $token);
+        $this->send_verification_email($user->ID, $user->user_email, $user->display_name, $token);
+        wp_send_json_success(array('message' => 'Verification email sent! Please check your inbox.'));
+    }
+
     public function ajax_upload() {
         check_ajax_referer('cmc_portal_nonce', 'nonce');
         if (!is_user_logged_in()) {
             wp_send_json_error(array('message' => 'Please sign in first.'));
+        }
+        if (!$this->is_ceo() && get_user_meta(get_current_user_id(), 'cmc_portal_email_verified', true) === '0') {
+            wp_send_json_error(array('message' => 'Please verify your email address before uploading documents.'));
         }
 
         $title   = sanitize_text_field($_POST['title'] ?? '');
@@ -962,6 +1021,20 @@ class CMC_Document_Portal {
                 </aside>
 
                 <main class="cmc-main-area">
+                  <?php if (isset($_GET['verified']) && $_GET['verified'] === '1'): ?>
+                    <div class="cmc-p-msg ok" style="display:block;margin-bottom:18px;">Your email address has been verified! You can now upload documents.</div>
+                  <?php elseif (isset($_GET['verified']) && $_GET['verified'] === '0'): ?>
+                    <div class="cmc-p-msg err" style="display:block;margin-bottom:18px;">Verification link is invalid or expired. Please request a new verification email below.</div>
+                  <?php endif; ?>
+                  <?php if (!$is_ceo && get_user_meta($user->ID, 'cmc_portal_email_verified', true) === '0'): ?>
+                    <div class="cmc-p-card" style="background:#fffbeb;border-color:#fde68a;margin-bottom:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                      <div>
+                        <strong style="color:#92400e;">Email Verification Required</strong>
+                        <p style="margin:4px 0 0;font-size:13px;color:#92400e;">Please click the verification link sent to <strong><?php echo esc_html($user->user_email); ?></strong> to enable document uploads.</p>
+                      </div>
+                      <button type="button" class="cmc-p-btn" id="cmc-resend-verify-btn" style="padding:9px 16px;font-size:13px;">Resend Verification Email</button>
+                    </div>
+                  <?php endif; ?>
                   <div id="cmc-pane-docs">
                     <div class="cmc-main-header">
                       <h2><?php echo $is_ceo ? 'CEO Document Review Dashboard' : 'My Documents'; ?></h2>
@@ -1209,6 +1282,24 @@ class CMC_Document_Portal {
 
             const quickBtn = document.getElementById('cmc-quick-upload-btn');
             if (quickBtn) quickBtn.addEventListener('click', () => switchPane('upload'));
+
+            const resendBtn = document.getElementById('cmc-resend-verify-btn');
+            if (resendBtn) {
+              resendBtn.addEventListener('click', async function() {
+                setBtnLoading(this, true, 'Sending...');
+                const fd = new FormData();
+                fd.append('action', 'cmc_portal_resend_verify');
+                fd.append('nonce', nonce);
+                try {
+                  const res = await fetch(ajaxUrl, { method: 'POST', body: fd });
+                  const json = await res.json();
+                  alert(json.data ? json.data.message : 'Done');
+                } catch (e) {
+                  alert('Failed to send email. Please try again.');
+                }
+                setBtnLoading(this, false);
+              });
+            }
 
             if (!isCeo) {
               const fileInput = document.getElementById('cmc-file-input');
