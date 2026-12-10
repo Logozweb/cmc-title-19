@@ -305,18 +305,22 @@ class CMC_Document_Portal {
         );
 
         // Notify CEO via email
-        $subject = '[Compass Title19 Portal] New Document Uploaded: ' . $title;
-        $body  = "Hello,\n\n";
-        $body .= "A new document has been uploaded to the Compass Title19 Client Portal.\n\n";
-        $body .= "Client: " . $user->display_name . " (" . $user->user_email . ")\n";
-        $body .= "Phone: " . get_user_meta($user_id, 'cmc_portal_phone', true) . "\n";
-        $body .= "Document Title: " . $title . "\n";
-        $body .= "Purpose / Reason: " . $purpose . "\n";
-        $body .= "File: " . sanitize_file_name($file['name']) . "\n\n";
-        $body .= "Please sign in to the portal to view, download, and approve/disapprove:\n";
-        $body .= home_url('/client-portal/') . "\n";
+        $subject = 'New Client Document Uploaded: ' . $title;
+        $body_html = $this->build_email_html(
+            'New Document Uploaded',
+            '<p>A new document has been submitted to the Compass Title19 Client Portal for your review.</p>'
+            . '<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">'
+            . '<tr><td style="padding:8px 0;color:#64748b;width:140px;">Client</td><td style="padding:8px 0;font-weight:600;color:#0f172a;">' . esc_html($user->display_name) . ' (' . esc_html($user->user_email) . ')</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#64748b;">Phone</td><td style="padding:8px 0;color:#0f172a;">' . esc_html(get_user_meta($user_id, 'cmc_portal_phone', true)) . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#64748b;">Document Title</td><td style="padding:8px 0;font-weight:600;color:#1E3F70;">' . esc_html($title) . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#64748b;">Purpose</td><td style="padding:8px 0;color:#0f172a;">' . esc_html($purpose) . '</td></tr>'
+            . '<tr><td style="padding:8px 0;color:#64748b;">File Name</td><td style="padding:8px 0;color:#0f172a;">' . esc_html(sanitize_file_name($file['name'])) . '</td></tr>'
+            . '</table>',
+            'Review Document in Portal',
+            home_url('/client-portal/')
+        );
 
-        wp_mail(CMC_PORTAL_CEO_EMAIL, $subject, $body);
+        $this->send_portal_email(CMC_PORTAL_CEO_EMAIL, $subject, $body_html);
 
         wp_send_json_success(array('message' => 'Document uploaded successfully. The CEO has been notified.'));
     }
@@ -427,6 +431,35 @@ class CMC_Document_Portal {
         wp_send_json_success(array('message' => 'Document marked as ' . $label . '.'));
     }
 
+    private function send_portal_email($to, $subject, $html_body) {
+        $headers = array(
+            'Content-Type: text/html; charset=UTF-8',
+            'From: Compass Title19 Consultants <' . CMC_PORTAL_CEO_EMAIL . '>',
+            'Reply-To: Compass Title19 Consultants <' . CMC_PORTAL_CEO_EMAIL . '>',
+        );
+        return wp_mail($to, $subject, $html_body, $headers);
+    }
+
+    private function build_email_html($heading, $content_html, $cta_text, $cta_url) {
+        return '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;">'
+            . '<table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;"><tr><td align="center">'
+            . '<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">'
+            . '<tr><td style="background:#1E3F70;padding:24px 32px;color:#ffffff;">'
+            . '<div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#cbd5e1;margin-bottom:4px;">Compass Title19 Consultants LLC</div>'
+            . '<div style="font-size:20px;font-weight:700;">' . esc_html($heading) . '</div>'
+            . '</td></tr>'
+            . '<tr><td style="padding:28px 32px;color:#334155;font-size:15px;line-height:1.6;">'
+            . $content_html
+            . '<div style="margin-top:24px;">'
+            . '<a href="' . esc_url($cta_url) . '" style="display:inline-block;background:#e67e22;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:700;font-size:14px;">' . esc_html($cta_text) . '</a>'
+            . '</div>'
+            . '</td></tr>'
+            . '<tr><td style="background:#f8fafc;padding:16px 32px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;">'
+            . 'This is an automated notification from Compass Title19 Consultants LLC. Please do not reply to this message if you have already signed in.'
+            . '</td></tr>'
+            . '</table></td></tr></table></body></html>';
+    }
+
     private function notify_user($user_id, $doc_id, $message, $email_subject) {
         global $wpdb;
         $notifs_table = $wpdb->prefix . 'cmc_portal_notifications';
@@ -444,12 +477,13 @@ class CMC_Document_Portal {
 
         $user = get_userdata($user_id);
         if ($user && !empty($user->user_email)) {
-            $body  = "Hello " . $user->display_name . ",\n\n";
-            $body .= $message . "\n\n";
-            $body .= "View details in your portal dashboard:\n";
-            $body .= home_url('/client-portal/') . "\n\n";
-            $body .= "Compass Title19 Consultants LLC";
-            wp_mail($user->user_email, '[Compass Title19 Portal] ' . $email_subject, $body);
+            $body_html = $this->build_email_html(
+                $email_subject,
+                '<p>Hello ' . esc_html($user->display_name) . ',</p><p>' . esc_html($message) . '</p>',
+                'Open Client Portal',
+                home_url('/client-portal/')
+            );
+            $this->send_portal_email($user->user_email, $email_subject . ' - Compass Title19', $body_html);
         }
     }
 
