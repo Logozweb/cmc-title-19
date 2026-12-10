@@ -474,7 +474,7 @@ class CMC_Document_Portal {
 
         global $wpdb;
         $table = $wpdb->prefix . 'cmc_portal_documents';
-        $wpdb->insert(
+        $inserted = $wpdb->insert(
             $table,
             array(
                 'user_id'    => $user_id,
@@ -489,6 +489,10 @@ class CMC_Document_Portal {
             ),
             array('%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
         );
+        if ($inserted === false) {
+            @unlink($dest);
+            wp_send_json_error(array('message' => 'Could not save document record: ' . ($wpdb->last_error ?: 'Database error')));
+        }
         $new_doc_id = $wpdb->insert_id;
         $this->log_audit('upload', $new_doc_id, 'Uploaded: ' . sanitize_file_name($file['name']), $user_id);
 
