@@ -563,79 +563,120 @@ class CMC_Document_Portal {
         ?>
         <div id="cmc-portal-root" data-ajax="<?php echo esc_url($ajax_url); ?>" data-nonce="<?php echo esc_attr($nonce); ?>" data-logged-in="<?php echo $logged_in ? '1' : '0'; ?>" data-ceo="<?php echo $is_ceo ? '1' : '0'; ?>">
           <style>
-            #cmc-portal-root { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; }
-            .cmc-p-wrap { max-width: 1180px; margin: 0 auto; padding: 48px 20px 80px; }
-            .cmc-p-hero { background: linear-gradient(135deg, #1E3F70 0%, #142B4E 100%); color: #fff; border-radius: 18px; padding: 56px 40px; text-align: center; box-shadow: 0 20px 40px rgba(30,63,112,0.16); }
-            .cmc-p-badge { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.14); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 16px; }
-            .cmc-p-hero h1 { font-size: 36px; font-weight: 800; margin: 0 0 14px; color: #fff; line-height: 1.2; }
-            .cmc-p-hero p { font-size: 16px; color: #e2e8f0; max-width: 680px; margin: 0 auto 28px; line-height: 1.6; }
-            .cmc-p-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #e67e22; color: #fff; border: none; border-radius: 10px; padding: 14px 28px; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s; text-decoration: none; }
+            #cmc-portal-root { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; background: #f8fafc; min-height: 75vh; }
+            .cmc-p-wrap { max-width: 1260px; margin: 0 auto; padding: 40px 20px 72px; }
+            .cmc-p-hero { background: linear-gradient(135deg, #1E3F70 0%, #142B4E 100%); color: #fff; border-radius: 20px; padding: 60px 40px; text-align: center; box-shadow: 0 20px 45px rgba(30,63,112,0.18); }
+            .cmc-p-badge { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.14); color: #fff; padding: 7px 16px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 18px; }
+            .cmc-p-hero h1 { font-size: 38px; font-weight: 800; margin: 0 0 14px; color: #fff; line-height: 1.18; }
+            .cmc-p-hero p { font-size: 16px; color: #e2e8f0; max-width: 680px; margin: 0 auto 30px; line-height: 1.65; }
+            .cmc-p-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #e67e22; color: #fff; border: none; border-radius: 10px; padding: 13px 26px; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s; text-decoration: none; }
             .cmc-p-btn:hover { background: #d35400; transform: translateY(-1px); color: #fff; }
             .cmc-p-btn-navy { background: #1E3F70; }
             .cmc-p-btn-navy:hover { background: #142B4E; }
             .cmc-p-btn-outline { background: #fff; color: #1E3F70; border: 1px solid #cbd5e1; }
-            .cmc-p-btn-outline:hover { background: #f8fafc; color: #1E3F70; }
-            .cmc-p-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 32px; }
-            .cmc-p-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; box-shadow: 0 4px 12px rgba(15,23,42,0.04); }
+            .cmc-p-btn-outline:hover { background: #f1f5f9; color: #1E3F70; }
+            .cmc-p-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; margin-top: 32px; }
+            .cmc-p-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 26px; box-shadow: 0 4px 16px rgba(15,23,42,0.04); }
+            .cmc-p-card-icon { width: 42px; height: 42px; border-radius: 10px; background: #eff6ff; color: #1E3F70; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
             .cmc-p-card h3 { font-size: 17px; font-weight: 700; color: #1E3F70; margin: 0 0 8px; }
-            .cmc-p-card p { font-size: 14px; color: #475569; margin: 0; line-height: 1.55; }
+            .cmc-p-card p { font-size: 14px; color: #475569; margin: 0; line-height: 1.6; }
 
-            /* Modal */
-            .cmc-p-modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.65); display: none; align-items: center; justify-content: center; z-index: 99999; padding: 16px; }
-            .cmc-p-modal-backdrop.open { display: flex; }
-            .cmc-p-modal { background: #fff; border-radius: 16px; width: 100%; max-width: 440px; padding: 28px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.25); }
-            .cmc-p-close { position: absolute; top: 14px; right: 16px; background: none; border: none; font-size: 22px; color: #64748b; cursor: pointer; }
-            .cmc-p-tabs { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 20px; gap: 12px; }
-            .cmc-p-tab { flex: 1; padding: 10px; text-align: center; font-weight: 700; font-size: 14px; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; background: none; border-top: none; border-left: none; border-right: none; }
-            .cmc-p-tab.active { color: #1E3F70; border-bottom-color: #1E3F70; }
-            .cmc-p-field { margin-bottom: 14px; }
-            .cmc-p-field label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
-            .cmc-p-field input, .cmc-p-field textarea, .cmc-p-field select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; box-sizing: border-box; }
-            .cmc-p-msg { font-size: 13px; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; display: none; }
-            .cmc-p-msg.err { display: block; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
-            .cmc-p-msg.ok { display: block; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+            /* Dashboard Shell */
+            .cmc-dash-shell { display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: start; }
+            @media (max-width: 900px) { .cmc-dash-shell { grid-template-columns: 1fr; } }
+            .cmc-sidebar { background: #1E3F70; color: #fff; border-radius: 18px; padding: 22px 16px; box-shadow: 0 12px 30px rgba(30,63,112,0.16); position: sticky; top: 24px; }
+            .cmc-user-box { display: flex; align-items: center; gap: 12px; padding: 10px 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.12); margin-bottom: 16px; }
+            .cmc-avatar { width: 40px; height: 40px; border-radius: 10px; background: #e67e22; color: #fff; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+            .cmc-user-meta { overflow: hidden; }
+            .cmc-user-name { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .cmc-user-role { font-size: 11px; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
+            .cmc-side-nav { display: flex; flex-direction: column; gap: 6px; }
+            .cmc-side-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 11px 14px; border-radius: 10px; border: none; background: transparent; color: #cbd5e1; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s; text-align: left; }
+            .cmc-side-btn-left { display: flex; align-items: center; gap: 10px; }
+            .cmc-side-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+            .cmc-side-btn.active { background: #ffffff; color: #1E3F70; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
+            .cmc-side-logout { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.12); }
+            .cmc-p-notif-dot { background: #e67e22; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 
-            /* Dashboard */
-            .cmc-p-dash-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0; }
-            .cmc-p-dash-head h2 { margin: 0; font-size: 26px; color: #1E3F70; font-weight: 800; }
-            .cmc-p-nav { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; }
-            .cmc-p-nav-btn { padding: 10px 18px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-weight: 700; font-size: 14px; color: #334155; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
-            .cmc-p-nav-btn.active { background: #1E3F70; color: #fff; border-color: #1E3F70; }
-            .cmc-p-notif-dot { background: #e67e22; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
-            .cmc-p-table-wrap { overflow-x: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+            /* Main Area & KPIs */
+            .cmc-main-area { min-width: 0; }
+            .cmc-main-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+            .cmc-main-header h2 { margin: 0; font-size: 24px; font-weight: 800; color: #1E3F70; }
+            .cmc-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 22px; }
+            .cmc-kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; box-shadow: 0 2px 8px rgba(15,23,42,0.03); }
+            .cmc-kpi-label { font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+            .cmc-kpi-val { font-size: 26px; font-weight: 800; color: #1E3F70; margin-top: 6px; }
+
+            /* Toolbar & Table */
+            .cmc-toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; align-items: center; justify-content: space-between; }
+            .cmc-search-input { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; min-width: 240px; flex: 1; max-width: 340px; background: #fff; }
+            .cmc-filter-select { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; background: #fff; color: #0f172a; font-weight: 600; }
+            .cmc-p-table-wrap { overflow-x: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 16px rgba(15,23,42,0.04); }
             table.cmc-p-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-            table.cmc-p-table th { background: #f8fafc; text-align: left; padding: 12px 16px; font-weight: 700; color: #1E3F70; border-bottom: 1px solid #e2e8f0; }
-            table.cmc-p-table td { padding: 14px 16px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-            .cmc-status { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+            table.cmc-p-table th { background: #f8fafc; text-align: left; padding: 14px 18px; font-weight: 700; color: #1E3F70; border-bottom: 1px solid #e2e8f0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+            table.cmc-p-table td { padding: 16px 18px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+            table.cmc-p-table tr:hover td { background: #f8fafc; }
+            .cmc-status { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
             .cmc-status-pending { background: #fef3c7; color: #92400e; }
             .cmc-status-seen { background: #e0f2fe; color: #0369a1; }
             .cmc-status-approved { background: #dcfce7; color: #166534; }
             .cmc-status-disapproved { background: #fee2e2; color: #991b1b; }
             .cmc-p-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-            .cmc-p-sm-btn { padding: 6px 10px; font-size: 12px; font-weight: 700; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1E3F70; cursor: pointer; text-decoration: none; }
+            .cmc-p-sm-btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; font-size: 12px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #1E3F70; cursor: pointer; text-decoration: none; transition: all 0.15s; }
             .cmc-p-sm-btn:hover { background: #f1f5f9; }
             .cmc-p-sm-approve { background: #16a34a; color: #fff; border-color: #16a34a; }
+            .cmc-p-sm-approve:hover { background: #15803d; }
             .cmc-p-sm-disapprove { background: #dc2626; color: #fff; border-color: #dc2626; }
+            .cmc-p-sm-disapprove:hover { background: #b91c1c; }
+
+            /* Dropzone */
+            .cmc-dropzone { border: 2px dashed #cbd5e1; border-radius: 14px; padding: 28px 20px; text-align: center; background: #f8fafc; cursor: pointer; transition: all 0.2s; }
+            .cmc-dropzone:hover, .cmc-dropzone.dragover { border-color: #1E3F70; background: #eff6ff; }
+            .cmc-dropzone input[type="file"] { display: none; }
+
+            /* Modal */
+            .cmc-p-modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.65); display: none; align-items: center; justify-content: center; z-index: 99999; padding: 16px; backdrop-filter: blur(2px); }
+            .cmc-p-modal-backdrop.open { display: flex; }
+            .cmc-p-modal { background: #fff; border-radius: 18px; width: 100%; max-width: 440px; padding: 30px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.25); }
+            .cmc-p-close { position: absolute; top: 14px; right: 16px; background: none; border: none; font-size: 22px; color: #64748b; cursor: pointer; }
+            .cmc-p-tabs { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 20px; gap: 12px; }
+            .cmc-p-tab { flex: 1; padding: 10px; text-align: center; font-weight: 700; font-size: 14px; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; background: none; border-top: none; border-left: none; border-right: none; }
+            .cmc-p-tab.active { color: #1E3F70; border-bottom-color: #1E3F70; }
+            .cmc-p-field { margin-bottom: 15px; }
+            .cmc-p-field label { display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px; }
+            .cmc-p-field input, .cmc-p-field textarea, .cmc-p-field select { width: 100%; padding: 11px 13px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 14px; box-sizing: border-box; }
+            .cmc-p-msg { font-size: 13px; margin-bottom: 14px; padding: 11px 14px; border-radius: 9px; display: none; font-weight: 600; }
+            .cmc-p-msg.err { display: block; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+            .cmc-p-msg.ok { display: block; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
           </style>
 
           <div class="cmc-p-wrap">
             <?php if (!$logged_in): ?>
               <div class="cmc-p-hero">
-                <div class="cmc-p-badge">Compass Title19 Secure Portal</div>
+                <div class="cmc-p-badge">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                  Compass Title19 Secure Portal
+                </div>
                 <h1>Client Document Upload &amp; Review Portal</h1>
                 <p>Securely upload collaboration documents, financial records, and Title 19 paperwork for direct review by our CEO. Track when your documents are seen, approved, or require updates in real time.</p>
-                <button type="button" class="cmc-p-btn" id="cmc-open-auth">Sign In or Register</button>
+                <button type="button" class="cmc-p-btn" id="cmc-open-auth">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
+                  Sign In or Register
+                </button>
               </div>
               <div class="cmc-p-features">
                 <div class="cmc-p-card">
+                  <div class="cmc-p-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div>
                   <h3>1. Quick Registration</h3>
                   <p>Create your portal account in seconds using your name, email, phone number, and password. Sign in anytime with either your email or phone number.</p>
                 </div>
                 <div class="cmc-p-card">
+                  <div class="cmc-p-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></div>
                   <h3>2. Secure Document Upload</h3>
                   <p>Upload PDFs, Word documents, or images with the specific purpose for your submission. Our CEO is notified immediately via email.</p>
                 </div>
                 <div class="cmc-p-card">
+                  <div class="cmc-p-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg></div>
                   <h3>3. Real-Time Status &amp; Alerts</h3>
                   <p>See exactly when your document is Seen, Approved, or Disapproved—complete with CEO feedback—both in your dashboard and via email.</p>
                 </div>
@@ -686,107 +727,152 @@ class CMC_Document_Portal {
               </div>
 
             <?php else: ?>
-              <div class="cmc-p-dash-head">
-                <div>
-                  <h2><?php echo $is_ceo ? 'CEO Document Review Dashboard' : 'My Document Portal'; ?></h2>
-                  <p style="margin:4px 0 0;color:#475569;font-size:14px;">Signed in as <strong><?php echo esc_html($user->display_name); ?></strong> (<?php echo esc_html($user->user_email); ?>)</p>
-                </div>
-                <button type="button" class="cmc-p-btn cmc-p-btn-outline" id="cmc-logout-btn">Sign Out</button>
-              </div>
-
-              <?php if (!$is_ceo): ?>
-                <div class="cmc-p-nav">
-                  <button type="button" class="cmc-p-nav-btn active" data-pane="docs">My Documents</button>
-                  <button type="button" class="cmc-p-nav-btn" data-pane="upload">Upload Document</button>
-                  <button type="button" class="cmc-p-nav-btn" data-pane="notifs">Notifications <span class="cmc-p-notif-dot" id="cmc-notif-count" style="display:none;">0</span></button>
-                </div>
-
-                <div id="cmc-pane-docs">
-                  <div class="cmc-p-table-wrap">
-                    <table class="cmc-p-table">
-                      <thead>
-                        <tr>
-                          <th>Document</th>
-                          <th>Purpose / Reason</th>
-                          <th>Status</th>
-                          <th>CEO Feedback</th>
-                          <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody id="cmc-docs-tbody">
-                        <tr><td colspan="5">Loading documents...</td></tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div id="cmc-pane-upload" style="display:none;">
-                  <div class="cmc-p-card" style="max-width:600px;">
-                    <h3>Upload Collaboration or Review Document</h3>
-                    <div class="cmc-p-msg" id="cmc-upload-msg"></div>
-                    <form id="cmc-upload-form" enctype="multipart/form-data">
-                      <div class="cmc-p-field">
-                        <label>Document Title</label>
-                        <input type="text" name="title" required placeholder="e.g., 2026 Bank Statements or Collaboration Agreement">
-                      </div>
-                      <div class="cmc-p-field">
-                        <label>Purpose / Reason for Upload</label>
-                        <textarea name="purpose" rows="3" required placeholder="Briefly explain what this document is for..."></textarea>
-                      </div>
-                      <div class="cmc-p-field">
-                        <label>Select File (PDF, DOC, DOCX, JPG, PNG — Max 10MB)</label>
-                        <input type="file" name="document" required accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
-                      </div>
-                      <button type="submit" class="cmc-p-btn cmc-p-btn-navy">Upload &amp; Notify CEO</button>
-                    </form>
-                  </div>
-                </div>
-
-                <div id="cmc-pane-notifs" style="display:none;">
-                  <div class="cmc-p-card">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                      <h3 style="margin:0;">Notifications</h3>
-                      <button type="button" class="cmc-p-sm-btn" id="cmc-mark-read-btn">Mark All as Read</button>
+              <?php $initials = strtoupper(substr($user->display_name ?: 'U', 0, 1)); ?>
+              <div class="cmc-dash-shell">
+                <aside class="cmc-sidebar">
+                  <div class="cmc-user-box">
+                    <div class="cmc-avatar"><?php echo esc_html($initials); ?></div>
+                    <div class="cmc-user-meta">
+                      <div class="cmc-user-name"><?php echo esc_html($user->display_name); ?></div>
+                      <div class="cmc-user-role"><?php echo $is_ceo ? 'CEO / Reviewer' : 'Client Portal'; ?></div>
                     </div>
-                    <div id="cmc-notifs-list">Loading notifications...</div>
                   </div>
-                </div>
+                  <nav class="cmc-side-nav">
+                    <button type="button" class="cmc-side-btn active" data-pane="docs">
+                      <span class="cmc-side-btn-left">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                        <?php echo $is_ceo ? 'All Client Documents' : 'My Documents'; ?>
+                      </span>
+                    </button>
+                    <?php if (!$is_ceo): ?>
+                    <button type="button" class="cmc-side-btn" data-pane="upload">
+                      <span class="cmc-side-btn-left">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        Upload Document
+                      </span>
+                    </button>
+                    <button type="button" class="cmc-side-btn" data-pane="notifs">
+                      <span class="cmc-side-btn-left">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                        Notifications
+                      </span>
+                      <span class="cmc-p-notif-dot" id="cmc-notif-count" style="display:none;">0</span>
+                    </button>
+                    <?php endif; ?>
+                  </nav>
+                  <div class="cmc-side-logout">
+                    <button type="button" class="cmc-side-btn" id="cmc-logout-btn">
+                      <span class="cmc-side-btn-left">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        Sign Out
+                      </span>
+                    </button>
+                  </div>
+                </aside>
 
-              <?php else: ?>
-                <div class="cmc-p-table-wrap">
-                  <table class="cmc-p-table">
-                    <thead>
-                      <tr>
-                        <th>Client</th>
-                        <th>Document &amp; Purpose</th>
-                        <th>Status</th>
-                        <th>CEO Note</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody id="cmc-ceo-tbody">
-                      <tr><td colspan="5">Loading client documents...</td></tr>
-                    </tbody>
-                  </table>
-                </div>
+                <main class="cmc-main-area">
+                  <div class="cmc-main-header">
+                    <h2><?php echo $is_ceo ? 'CEO Document Review Dashboard' : 'Document Dashboard'; ?></h2>
+                    <?php if (!$is_ceo): ?>
+                      <button type="button" class="cmc-p-btn" id="cmc-quick-upload-btn" style="padding:10px 18px;font-size:14px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        New Upload
+                      </button>
+                    <?php endif; ?>
+                  </div>
 
-                <!-- CEO Review Modal -->
-                <div class="cmc-p-modal-backdrop" id="cmc-review-modal">
-                  <div class="cmc-p-modal">
-                    <button type="button" class="cmc-p-close" id="cmc-close-review">&times;</button>
-                    <h3 id="cmc-review-title" style="margin-top:0;color:#1E3F70;">Review Document</h3>
-                    <form id="cmc-review-form">
-                      <input type="hidden" name="doc_id" id="cmc-review-doc-id">
-                      <input type="hidden" name="status" id="cmc-review-status">
-                      <div class="cmc-p-field">
-                        <label>Reason / Note for Client</label>
-                        <textarea name="note" id="cmc-review-note" rows="3" placeholder="Optional note or reason for approval/disapproval..."></textarea>
+                  <div class="cmc-kpi-grid" id="cmc-kpi-grid">
+                    <div class="cmc-kpi"><div class="cmc-kpi-label">Total</div><div class="cmc-kpi-val" id="kpi-total">0</div></div>
+                    <div class="cmc-kpi"><div class="cmc-kpi-label">Pending</div><div class="cmc-kpi-val" id="kpi-pending" style="color:#d97706;">0</div></div>
+                    <div class="cmc-kpi"><div class="cmc-kpi-label">Seen</div><div class="cmc-kpi-val" id="kpi-seen" style="color:#0284c7;">0</div></div>
+                    <div class="cmc-kpi"><div class="cmc-kpi-label">Approved</div><div class="cmc-kpi-val" id="kpi-approved" style="color:#16a34a;">0</div></div>
+                    <div class="cmc-kpi"><div class="cmc-kpi-label">Disapproved</div><div class="cmc-kpi-val" id="kpi-disapproved" style="color:#dc2626;">0</div></div>
+                  </div>
+
+                  <div id="cmc-pane-docs">
+                    <div class="cmc-toolbar">
+                      <input type="text" class="cmc-search-input" id="cmc-search-docs" placeholder="Search by title, purpose, or client...">
+                      <select class="cmc-filter-select" id="cmc-filter-status">
+                        <option value="all">All Statuses</option>
+                        <option value="pending">Pending</option>
+                        <option value="seen">Seen</option>
+                        <option value="approved">Approved</option>
+                        <option value="disapproved">Disapproved</option>
+                      </select>
+                    </div>
+                    <div class="cmc-p-table-wrap">
+                      <table class="cmc-p-table">
+                        <thead>
+                          <tr>
+                            <?php if ($is_ceo): ?><th>Client</th><?php endif; ?>
+                            <th>Document &amp; Purpose</th>
+                            <th>Status</th>
+                            <th>CEO Feedback</th>
+                            <th>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody id="cmc-docs-tbody">
+                          <tr><td colspan="<?php echo $is_ceo ? 5 : 4; ?>">Loading documents...</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <?php if (!$is_ceo): ?>
+                  <div id="cmc-pane-upload" style="display:none;">
+                    <div class="cmc-p-card" style="max-width:640px;">
+                      <h3 style="margin-bottom:16px;">Upload Collaboration or Review Document</h3>
+                      <div class="cmc-p-msg" id="cmc-upload-msg"></div>
+                      <form id="cmc-upload-form" enctype="multipart/form-data">
+                        <div class="cmc-p-field">
+                          <label>Document Title</label>
+                          <input type="text" name="title" required placeholder="e.g., 2026 Bank Statements or Collaboration Agreement">
+                        </div>
+                        <div class="cmc-p-field">
+                          <label>Purpose / Reason for Upload</label>
+                          <textarea name="purpose" rows="3" required placeholder="Briefly explain what this document is for..."></textarea>
+                        </div>
+                        <div class="cmc-p-field">
+                          <label>Document File (PDF, DOC, DOCX, JPG, PNG — Max 10MB)</label>
+                          <label class="cmc-dropzone" id="cmc-dropzone">
+                            <input type="file" name="document" id="cmc-file-input" required accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1E3F70" stroke-width="2" style="margin-bottom:8px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <div id="cmc-file-label" style="font-size:14px;font-weight:600;color:#1E3F70;">Click to browse or drag &amp; drop file here</div>
+                          </label>
+                        </div>
+                        <button type="submit" class="cmc-p-btn cmc-p-btn-navy">Upload &amp; Notify CEO</button>
+                      </form>
+                    </div>
+                  </div>
+
+                  <div id="cmc-pane-notifs" style="display:none;">
+                    <div class="cmc-p-card">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                        <h3 style="margin:0;">Notifications</h3>
+                        <button type="button" class="cmc-p-sm-btn" id="cmc-mark-read-btn">Mark All as Read</button>
                       </div>
-                      <button type="submit" class="cmc-p-btn cmc-p-btn-navy" style="width:100%;">Submit Decision &amp; Notify Client</button>
-                    </form>
+                      <div id="cmc-notifs-list">Loading notifications...</div>
+                    </div>
                   </div>
-                </div>
-              <?php endif; ?>
+                  <?php else: ?>
+                  <div class="cmc-p-modal-backdrop" id="cmc-review-modal">
+                    <div class="cmc-p-modal">
+                      <button type="button" class="cmc-p-close" id="cmc-close-review">&times;</button>
+                      <h3 id="cmc-review-title" style="margin-top:0;color:#1E3F70;">Review Document</h3>
+                      <form id="cmc-review-form">
+                        <input type="hidden" name="doc_id" id="cmc-review-doc-id">
+                        <input type="hidden" name="status" id="cmc-review-status">
+                        <div class="cmc-p-field">
+                          <label>Reason / Note for Client</label>
+                          <textarea name="note" id="cmc-review-note" rows="3" placeholder="Optional note or reason for approval/disapproval..."></textarea>
+                        </div>
+                        <button type="submit" class="cmc-p-btn cmc-p-btn-navy" style="width:100%;">Submit Decision &amp; Notify Client</button>
+                      </form>
+                    </div>
+                  </div>
+                  <?php endif; ?>
+                </main>
+              </div>
             <?php endif; ?>
           </div>
 
@@ -798,6 +884,7 @@ class CMC_Document_Portal {
             const nonce = root.dataset.nonce;
             const isLoggedIn = root.dataset.loggedIn === '1';
             const isCeo = root.dataset.ceo === '1';
+            let allDocs = [];
 
             if (!isLoggedIn) {
               const modal = document.getElementById('cmc-auth-modal');
@@ -814,13 +901,8 @@ class CMC_Document_Portal {
                   document.querySelectorAll('.cmc-p-tab').forEach(t => t.classList.remove('active'));
                   tab.classList.add('active');
                   msgBox.className = 'cmc-p-msg';
-                  if (tab.dataset.tab === 'login') {
-                    loginForm.style.display = 'block';
-                    regForm.style.display = 'none';
-                  } else {
-                    loginForm.style.display = 'none';
-                    regForm.style.display = 'block';
-                  }
+                  loginForm.style.display = (tab.dataset.tab === 'login') ? 'block' : 'none';
+                  regForm.style.display = (tab.dataset.tab === 'register') ? 'block' : 'none';
                 });
               });
 
@@ -832,17 +914,13 @@ class CMC_Document_Portal {
                 const json = await res.json();
                 msgBox.textContent = json.data ? json.data.message : 'Error';
                 msgBox.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
-                if (json.success) {
-                  setTimeout(() => window.location.reload(), 600);
-                }
+                if (json.success) setTimeout(() => window.location.reload(), 600);
               }
-
               loginForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(loginForm, 'cmc_portal_login'); });
               regForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(regForm, 'cmc_portal_register'); });
               return;
             }
 
-            // Logged-in logic
             document.getElementById('cmc-logout-btn').addEventListener('click', async () => {
               const fd = new FormData();
               fd.append('action', 'cmc_portal_logout');
@@ -851,16 +929,42 @@ class CMC_Document_Portal {
               window.location.reload();
             });
 
-            if (!isCeo) {
-              document.querySelectorAll('.cmc-p-nav-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                  document.querySelectorAll('.cmc-p-nav-btn').forEach(b => b.classList.remove('active'));
-                  btn.classList.add('active');
-                  ['docs', 'upload', 'notifs'].forEach(p => {
-                    document.getElementById('cmc-pane-' + p).style.display = (btn.dataset.pane === p) ? 'block' : 'none';
-                  });
-                });
+            function switchPane(pane) {
+              document.querySelectorAll('.cmc-side-btn[data-pane]').forEach(b => {
+                b.classList.toggle('active', b.dataset.pane === pane);
               });
+              ['docs', 'upload', 'notifs'].forEach(p => {
+                const el = document.getElementById('cmc-pane-' + p);
+                if (el) el.style.display = (p === pane) ? 'block' : 'none';
+              });
+            }
+
+            document.querySelectorAll('.cmc-side-btn[data-pane]').forEach(btn => {
+              btn.addEventListener('click', () => switchPane(btn.dataset.pane));
+            });
+
+            const quickBtn = document.getElementById('cmc-quick-upload-btn');
+            if (quickBtn) quickBtn.addEventListener('click', () => switchPane('upload'));
+
+            if (!isCeo) {
+              const fileInput = document.getElementById('cmc-file-input');
+              const fileLabel = document.getElementById('cmc-file-label');
+              const dropzone = document.getElementById('cmc-dropzone');
+              if (fileInput) {
+                fileInput.addEventListener('change', () => {
+                  if (fileInput.files.length) fileLabel.textContent = fileInput.files[0].name;
+                });
+                dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+                dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+                dropzone.addEventListener('drop', e => {
+                  e.preventDefault();
+                  dropzone.classList.remove('dragover');
+                  if (e.dataTransfer.files.length) {
+                    fileInput.files = e.dataTransfer.files;
+                    fileLabel.textContent = e.dataTransfer.files[0].name;
+                  }
+                });
+              }
 
               const uploadForm = document.getElementById('cmc-upload-form');
               const uploadMsg = document.getElementById('cmc-upload-msg');
@@ -875,6 +979,7 @@ class CMC_Document_Portal {
                 uploadMsg.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
                 if (json.success) {
                   uploadForm.reset();
+                  if (fileLabel) fileLabel.textContent = 'Click to browse or drag & drop file here';
                   loadData();
                 }
               });
@@ -906,6 +1011,38 @@ class CMC_Document_Portal {
               return d.innerHTML;
             }
 
+            function renderDocs() {
+              const q = (document.getElementById('cmc-search-docs').value || '').toLowerCase();
+              const st = document.getElementById('cmc-filter-status').value;
+              const filtered = allDocs.filter(d => {
+                const matchStatus = (st === 'all' || d.status === st);
+                const hay = (d.title + ' ' + d.purpose + ' ' + (d.user_name || '') + ' ' + (d.user_email || '')).toLowerCase();
+                return matchStatus && (!q || hay.includes(q));
+              });
+
+              const tbody = document.getElementById('cmc-docs-tbody');
+              if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="' + (isCeo ? 5 : 4) + '" style="text-align:center;color:#64748b;padding:32px;">No matching documents found.</td></tr>';
+                return;
+              }
+              tbody.innerHTML = filtered.map(function(d) {
+                return '<tr>' +
+                  (isCeo ? '<td><strong>' + esc(d.user_name) + '</strong><br><small style="color:#64748b;">' + esc(d.user_email) + '</small><br><small style="color:#64748b;">' + esc(d.user_phone) + '</small></td>' : '') +
+                  '<td><strong>' + esc(d.title) + '</strong><br><small style="color:#475569;">Purpose: ' + esc(d.purpose) + '</small><br><small style="color:#94a3b8;">' + esc(d.file_name) + '</small></td>' +
+                  '<td><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></td>' +
+                  '<td>' + esc(d.ceo_note || '—') + '</td>' +
+                  '<td class="cmc-p-actions">' +
+                    '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> View</a>' +
+                    '<a class="cmc-p-sm-btn" href="' + d.download_url + '"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Download</a>' +
+                    (isCeo ? '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="window.cmcOpenReview(' + d.id + ', 'approved')">Approve</button><button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="window.cmcOpenReview(' + d.id + ', 'disapproved')">Disapprove</button>' : '') +
+                  '</td>' +
+                '</tr>';
+              }).join('');
+            }
+
+            document.getElementById('cmc-search-docs').addEventListener('input', renderDocs);
+            document.getElementById('cmc-filter-status').addEventListener('change', renderDocs);
+
             async function loadData() {
               const fd = new FormData();
               fd.append('action', 'cmc_portal_get_data');
@@ -914,66 +1051,30 @@ class CMC_Document_Portal {
               const json = await res.json();
               if (!json.success) return;
 
-              const docs = json.data.documents || [];
-              if (!isCeo) {
-                const tbody = document.getElementById('cmc-docs-tbody');
-                if (!docs.length) {
-                  tbody.innerHTML = '<tr><td colspan="5">No documents uploaded yet. Click "Upload Document" to submit your first file.</td></tr>';
-                } else {
-                  tbody.innerHTML = docs.map(d => `
-                    <tr>
-                      <td><strong>${esc(d.title)}</strong><br><small style="color:#64748b;">${esc(d.file_name)}</small></td>
-                      <td>${esc(d.purpose)}</td>
-                      <td><span class="cmc-status cmc-status-${esc(d.status)}">${esc(d.status)}</span></td>
-                      <td>${esc(d.ceo_note || '—')}</td>
-                      <td class="cmc-p-actions">
-                        <a class="cmc-p-sm-btn" href="${d.view_url}" target="_blank">View</a>
-                        <a class="cmc-p-sm-btn" href="${d.download_url}">Download</a>
-                      </td>
-                    </tr>
-                  `).join('');
-                }
+              allDocs = json.data.documents || [];
+              document.getElementById('kpi-total').textContent = allDocs.length;
+              document.getElementById('kpi-pending').textContent = allDocs.filter(d => d.status === 'pending').length;
+              document.getElementById('kpi-seen').textContent = allDocs.filter(d => d.status === 'seen').length;
+              document.getElementById('kpi-approved').textContent = allDocs.filter(d => d.status === 'approved').length;
+              document.getElementById('kpi-disapproved').textContent = allDocs.filter(d => d.status === 'disapproved').length;
 
+              renderDocs();
+
+              if (!isCeo) {
                 const notifs = json.data.notifications || [];
-                const unread = notifs.filter(n => n.is_read === '0' || n.is_read === 0).length;
+                const unread = notifs.filter(n => n.is_read == 0).length;
                 const dot = document.getElementById('cmc-notif-count');
-                if (unread > 0) {
-                  dot.textContent = unread;
-                  dot.style.display = 'inline-block';
-                } else {
-                  dot.style.display = 'none';
-                }
+                dot.textContent = unread;
+                dot.style.display = unread > 0 ? 'inline-block' : 'none';
                 const nList = document.getElementById('cmc-notifs-list');
-                if (!notifs.length) {
-                  nList.innerHTML = '<p style="color:#64748b;">No notifications yet.</p>';
-                } else {
-                  nList.innerHTML = notifs.map(n => `
-                    <div style="padding:12px;border-bottom:1px solid #f1f5f9;background:${(n.is_read == 0) ? '#f8fafc' : '#fff'};">
-                      <div style="font-size:14px;color:#0f172a;">${esc(n.message)}</div>
-                      <small style="color:#64748b;">${esc(n.created_at)}</small>
-                    </div>
-                  `).join('');
-                }
-              } else {
-                const tbody = document.getElementById('cmc-ceo-tbody');
-                if (!docs.length) {
-                  tbody.innerHTML = '<tr><td colspan="5">No client documents uploaded yet.</td></tr>';
-                } else {
-                  tbody.innerHTML = docs.map(d => `
-                    <tr>
-                      <td><strong>${esc(d.user_name)}</strong><br><small>${esc(d.user_email)}</small><br><small>${esc(d.user_phone)}</small></td>
-                      <td><strong>${esc(d.title)}</strong><br><small style="color:#475569;">Purpose: ${esc(d.purpose)}</small><br><small style="color:#64748b;">${esc(d.file_name)}</small></td>
-                      <td><span class="cmc-status cmc-status-${esc(d.status)}">${esc(d.status)}</span></td>
-                      <td>${esc(d.ceo_note || '—')}</td>
-                      <td class="cmc-p-actions">
-                        <a class="cmc-p-sm-btn" href="${d.view_url}" target="_blank">View</a>
-                        <a class="cmc-p-sm-btn" href="${d.download_url}">Download</a>
-                        <button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="window.cmcOpenReview(${d.id}, 'approved')">Approve</button>
-                        <button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="window.cmcOpenReview(${d.id}, 'disapproved')">Disapprove</button>
-                      </td>
-                    </tr>
-                  `).join('');
-                }
+                nList.innerHTML = !notifs.length
+                  ? '<p style="color:#64748b;">No notifications yet.</p>'
+                  : notifs.map(function(n) {
+                      return '<div style="padding:14px;border-bottom:1px solid #f1f5f9;border-radius:8px;margin-bottom:6px;background:' + ((n.is_read == 0) ? '#eff6ff' : '#fff') + ';">' +
+                        '<div style="font-size:14px;color:#0f172a;font-weight:' + ((n.is_read == 0) ? '600' : '400') + ';">' + esc(n.message) + '</div>' +
+                        '<small style="color:#64748b;">' + esc(n.created_at) + '</small>' +
+                      '</div>';
+                    }).join('');
               }
             }
 
