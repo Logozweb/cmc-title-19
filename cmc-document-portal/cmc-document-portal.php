@@ -30,6 +30,8 @@ class CMC_Document_Portal {
 
         add_action('init', array($this, 'maybe_create_tables'));
         add_action('init', array($this, 'handle_file_stream'));
+        add_filter('show_admin_bar', array($this, 'hide_admin_bar_for_non_admins'));
+        add_action('admin_init', array($this, 'restrict_wp_admin_for_non_admins'));
         add_shortcode('cmc_document_portal', array($this, 'render_portal_shortcode'));
 
         // Auth AJAX
@@ -43,6 +45,17 @@ class CMC_Document_Portal {
         add_action('wp_ajax_cmc_portal_mark_seen', array($this, 'ajax_mark_seen'));
         add_action('wp_ajax_cmc_portal_review', array($this, 'ajax_review'));
         add_action('wp_ajax_cmc_portal_mark_notif_read', array($this, 'ajax_mark_notif_read'));
+    }
+
+    public function hide_admin_bar_for_non_admins($show) {
+        return current_user_can('manage_options') ? $show : false;
+    }
+
+    public function restrict_wp_admin_for_non_admins() {
+        if (!current_user_can('manage_options') && !wp_doing_ajax()) {
+            wp_safe_redirect(home_url('/client-portal/'));
+            exit;
+        }
     }
 
     public function activate() {
@@ -348,6 +361,19 @@ class CMC_Document_Portal {
                 $doc->download_url = add_query_arg(array('cmc_portal_file' => $doc->id, 'mode' => 'download', '_wpnonce' => wp_create_nonce('cmc_file_' . $doc->id)), home_url('/'));
             }
             $notifs = array();
+            $raw_users = get_users(array('role' => 'cmc_portal_user', 'orderby' => 'registered', 'order' => 'DESC'));
+            $users_list = array();
+            foreach ($raw_users as $ru) {
+                $doc_count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $docs_table WHERE user_id = %d", $ru->ID));
+                $users_list[] = array(
+                    'id'         => $ru->ID,
+                    'name'       => $ru->display_name,
+                    'email'      => $ru->user_email,
+                    'phone'      => get_user_meta($ru->ID, 'cmc_portal_phone', true),
+                    'registered' => $ru->user_registered,
+                    'doc_count'  => intval($doc_count),
+                );
+            }
         } else {
             $docs = $wpdb->get_results($wpdb->prepare("SELECT * FROM $docs_table WHERE user_id = %d ORDER BY created_at DESC", $user_id));
             foreach ($docs as &$doc) {
@@ -355,12 +381,14 @@ class CMC_Document_Portal {
                 $doc->download_url = add_query_arg(array('cmc_portal_file' => $doc->id, 'mode' => 'download', '_wpnonce' => wp_create_nonce('cmc_file_' . $doc->id)), home_url('/'));
             }
             $notifs = $wpdb->get_results($wpdb->prepare("SELECT * FROM $notifs_table WHERE user_id = %d ORDER BY created_at DESC LIMIT 50", $user_id));
+            $users_list = array();
         }
 
         wp_send_json_success(array(
             'is_ceo'        => $is_ceo,
             'documents'     => $docs,
             'notifications' => $notifs,
+            'users'         => $users_list,
         ));
     }
 
@@ -583,7 +611,6 @@ class CMC_Document_Portal {
 
             /* Dashboard Shell */
             .cmc-dash-shell { display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: start; }
-            @media (max-width: 900px) { .cmc-dash-shell { grid-template-columns: 1fr; } }
             .cmc-sidebar { background: #1E3F70; color: #fff; border-radius: 18px; padding: 22px 16px; box-shadow: 0 12px 30px rgba(30,63,112,0.16); position: sticky; top: 24px; }
             .cmc-user-box { display: flex; align-items: center; gap: 12px; padding: 10px 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.12); margin-bottom: 16px; }
             .cmc-avatar { width: 40px; height: 40px; border-radius: 10px; background: #e67e22; color: #fff; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -597,6 +624,33 @@ class CMC_Document_Portal {
             .cmc-side-btn.active { background: #ffffff; color: #1E3F70; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
             .cmc-side-logout { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.12); }
             .cmc-p-notif-dot { background: #e67e22; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+
+            /* Spinner */
+            @keyframes cmc-spin { to { transform: rotate(360deg); } }
+            .cmc-spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: cmc-spin 0.65s linear infinite; flex-shrink: 0; }
+            .cmc-spinner-dark { border-color: rgba(30,63,112,0.2); border-top-color: #1E3F70; }
+            button:disabled { opacity: 0.72; cursor: not-allowed !important; }
+
+            @media (max-width: 900px) {
+              .cmc-p-wrap { padding: 20px 14px 56px; }
+              .cmc-p-hero { padding: 36px 20px; }
+              .cmc-p-hero h1 { font-size: 26px; }
+              .cmc-dash-shell { grid-template-columns: 1fr; gap: 16px; }
+              .cmc-sidebar { position: static; padding: 16px; }
+              .cmc-side-nav { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+              .cmc-side-btn { width: auto; flex: 1 1 auto; padding: 9px 12px; font-size: 13px; }
+              .cmc-side-logout { margin-top: 10px; padding-top: 10px; }
+              .cmc-kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+              .cmc-toolbar { flex-direction: column; align-items: stretch; }
+              .cmc-search-input { max-width: 100%; min-width: 0; }
+              .cmc-p-table-wrap { background: transparent; border: none; box-shadow: none; }
+              table.cmc-p-table thead { display: none; }
+              table.cmc-p-table, table.cmc-p-table tbody, table.cmc-p-table tr, table.cmc-p-table td { display: block; width: 100%; box-sizing: border-box; }
+              table.cmc-p-table tr { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
+              table.cmc-p-table td { padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+              table.cmc-p-table td:last-child { border-bottom: none; padding-top: 12px; }
+              table.cmc-p-table td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+            }
 
             /* Main Area & KPIs */
             .cmc-main-area { min-width: 0; }
@@ -744,6 +798,15 @@ class CMC_Document_Portal {
                         <?php echo $is_ceo ? 'All Client Documents' : 'My Documents'; ?>
                       </span>
                     </button>
+                    <?php if ($is_ceo): ?>
+                    <button type="button" class="cmc-side-btn" data-pane="users">
+                      <span class="cmc-side-btn-left">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        Registered Users
+                      </span>
+                      <span class="cmc-p-notif-dot" id="cmc-users-count" style="background:rgba(255,255,255,0.2);">0</span>
+                    </button>
+                    <?php endif; ?>
                     <?php if (!$is_ceo): ?>
                     <button type="button" class="cmc-side-btn" data-pane="upload">
                       <span class="cmc-side-btn-left">
@@ -773,6 +836,15 @@ class CMC_Document_Portal {
                 <main class="cmc-main-area">
                   <div class="cmc-main-header">
                     <h2><?php echo $is_ceo ? 'CEO Document Review Dashboard' : 'Document Dashboard'; ?></h2>
+                    <?php if ($is_ceo): ?>
+                    <button type="button" class="cmc-side-btn" data-pane="users">
+                      <span class="cmc-side-btn-left">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        Registered Users
+                      </span>
+                      <span class="cmc-p-notif-dot" id="cmc-users-count" style="background:rgba(255,255,255,0.2);">0</span>
+                    </button>
+                    <?php endif; ?>
                     <?php if (!$is_ceo): ?>
                       <button type="button" class="cmc-p-btn" id="cmc-quick-upload-btn" style="padding:10px 18px;font-size:14px;">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -855,6 +927,24 @@ class CMC_Document_Portal {
                     </div>
                   </div>
                   <?php else: ?>
+                  <div id="cmc-pane-users" style="display:none;">
+                    <div class="cmc-p-table-wrap">
+                      <table class="cmc-p-table">
+                        <thead>
+                          <tr>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Registered</th>
+                            <th>Documents</th>
+                          </tr>
+                        </thead>
+                        <tbody id="cmc-users-tbody">
+                          <tr><td colspan="5">Loading registered users...</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                   <div class="cmc-p-modal-backdrop" id="cmc-review-modal">
                     <div class="cmc-p-modal">
                       <button type="button" class="cmc-p-close" id="cmc-close-review">&times;</button>
@@ -885,6 +975,19 @@ class CMC_Document_Portal {
             const isLoggedIn = root.dataset.loggedIn === '1';
             const isCeo = root.dataset.ceo === '1';
             let allDocs = [];
+            let allUsers = [];
+
+            function setBtnLoading(btn, loading, label) {
+              if (!btn) return;
+              if (loading) {
+                btn.dataset.origHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="cmc-spinner"></span> ' + (label || 'Processing...');
+              } else {
+                btn.disabled = false;
+                if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+              }
+            }
 
             if (!isLoggedIn) {
               const modal = document.getElementById('cmc-auth-modal');
@@ -907,21 +1010,33 @@ class CMC_Document_Portal {
               });
 
               async function handleAuth(form, action) {
+                const btn = form.querySelector('button[type="submit"]');
+                setBtnLoading(btn, true, action === 'cmc_portal_login' ? 'Signing In...' : 'Creating Account...');
                 const fd = new FormData(form);
                 fd.append('action', action);
                 fd.append('nonce', nonce);
-                const res = await fetch(ajaxUrl, { method: 'POST', body: fd });
-                const json = await res.json();
-                msgBox.textContent = json.data ? json.data.message : 'Error';
-                msgBox.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
-                if (json.success) setTimeout(() => window.location.reload(), 600);
+                try {
+                  const res = await fetch(ajaxUrl, { method: 'POST', body: fd });
+                  const json = await res.json();
+                  msgBox.textContent = json.data ? json.data.message : 'Error';
+                  msgBox.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
+                  if (json.success) {
+                    setTimeout(() => window.location.reload(), 600);
+                    return;
+                  }
+                } catch (err) {
+                  msgBox.textContent = 'Network error. Please try again.';
+                  msgBox.className = 'cmc-p-msg err';
+                }
+                setBtnLoading(btn, false);
               }
               loginForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(loginForm, 'cmc_portal_login'); });
               regForm.addEventListener('submit', e => { e.preventDefault(); handleAuth(regForm, 'cmc_portal_register'); });
               return;
             }
 
-            document.getElementById('cmc-logout-btn').addEventListener('click', async () => {
+            document.getElementById('cmc-logout-btn').addEventListener('click', async function() {
+              setBtnLoading(this, true, 'Signing Out...');
               const fd = new FormData();
               fd.append('action', 'cmc_portal_logout');
               fd.append('nonce', nonce);
@@ -933,7 +1048,7 @@ class CMC_Document_Portal {
               document.querySelectorAll('.cmc-side-btn[data-pane]').forEach(b => {
                 b.classList.toggle('active', b.dataset.pane === pane);
               });
-              ['docs', 'upload', 'notifs'].forEach(p => {
+              ['docs', 'upload', 'notifs', 'users'].forEach(p => {
                 const el = document.getElementById('cmc-pane-' + p);
                 if (el) el.style.display = (p === pane) ? 'block' : 'none';
               });
@@ -970,36 +1085,49 @@ class CMC_Document_Portal {
               const uploadMsg = document.getElementById('cmc-upload-msg');
               uploadForm.addEventListener('submit', async e => {
                 e.preventDefault();
+                const btn = uploadForm.querySelector('button[type="submit"]');
+                setBtnLoading(btn, true, 'Uploading...');
                 const fd = new FormData(uploadForm);
                 fd.append('action', 'cmc_portal_upload');
                 fd.append('nonce', nonce);
-                const res = await fetch(ajaxUrl, { method: 'POST', body: fd });
-                const json = await res.json();
-                uploadMsg.textContent = json.data ? json.data.message : 'Error';
-                uploadMsg.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
-                if (json.success) {
-                  uploadForm.reset();
-                  if (fileLabel) fileLabel.textContent = 'Click to browse or drag & drop file here';
-                  loadData();
+                try {
+                  const res = await fetch(ajaxUrl, { method: 'POST', body: fd });
+                  const json = await res.json();
+                  uploadMsg.textContent = json.data ? json.data.message : 'Error';
+                  uploadMsg.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
+                  if (json.success) {
+                    uploadForm.reset();
+                    if (fileLabel) fileLabel.textContent = 'Click to browse or drag & drop file here';
+                    await loadData();
+                  }
+                } catch (err) {
+                  uploadMsg.textContent = 'Upload failed. Please try again.';
+                  uploadMsg.className = 'cmc-p-msg err';
                 }
+                setBtnLoading(btn, false);
               });
 
-              document.getElementById('cmc-mark-read-btn').addEventListener('click', async () => {
+              document.getElementById('cmc-mark-read-btn').addEventListener('click', async function() {
+                setBtnLoading(this, true, 'Updating...');
                 const fd = new FormData();
                 fd.append('action', 'cmc_portal_mark_notif_read');
                 fd.append('nonce', nonce);
                 await fetch(ajaxUrl, { method: 'POST', body: fd });
-                loadData();
+                await loadData();
+                setBtnLoading(this, false);
               });
             } else {
               const revModal = document.getElementById('cmc-review-modal');
               document.getElementById('cmc-close-review').addEventListener('click', () => revModal.classList.remove('open'));
               document.getElementById('cmc-review-form').addEventListener('submit', async e => {
                 e.preventDefault();
+                const btn = e.target.querySelector('button[type="submit"]');
+                setBtnLoading(btn, true, 'Submitting...');
                 const fd = new FormData(e.target);
                 fd.append('action', 'cmc_portal_review');
                 fd.append('nonce', nonce);
                 await fetch(ajaxUrl, { method: 'POST', body: fd });
+                setBtnLoading(btn, false);
                 revModal.classList.remove('open');
                 loadData();
               });
@@ -1027,11 +1155,11 @@ class CMC_Document_Portal {
               }
               tbody.innerHTML = filtered.map(function(d) {
                 return '<tr>' +
-                  (isCeo ? '<td><strong>' + esc(d.user_name) + '</strong><br><small style="color:#64748b;">' + esc(d.user_email) + '</small><br><small style="color:#64748b;">' + esc(d.user_phone) + '</small></td>' : '') +
-                  '<td><strong>' + esc(d.title) + '</strong><br><small style="color:#475569;">Purpose: ' + esc(d.purpose) + '</small><br><small style="color:#94a3b8;">' + esc(d.file_name) + '</small></td>' +
-                  '<td><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></td>' +
-                  '<td>' + esc(d.ceo_note || '—') + '</td>' +
-                  '<td class="cmc-p-actions">' +
+                  (isCeo ? '<td data-label="Client"><strong>' + esc(d.user_name) + '</strong><br><small style="color:#64748b;">' + esc(d.user_email) + '</small><br><small style="color:#64748b;">' + esc(d.user_phone) + '</small></td>' : '') +
+                  '<td data-label="Document & Purpose"><strong>' + esc(d.title) + '</strong><br><small style="color:#475569;">Purpose: ' + esc(d.purpose) + '</small><br><small style="color:#94a3b8;">' + esc(d.file_name) + '</small></td>' +
+                  '<td data-label="Status"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></td>' +
+                  '<td data-label="CEO Feedback">' + esc(d.ceo_note || '—') + '</td>' +
+                  '<td data-label="Actions" class="cmc-p-actions">' +
                     '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> View</a>' +
                     '<a class="cmc-p-sm-btn" href="' + d.download_url + '"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Download</a>' +
                     (isCeo ? '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="window.cmcOpenReview(' + d.id + ', \'approved\')">Approve</button><button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="window.cmcOpenReview(' + d.id + ', \'disapproved\')">Disapprove</button>' : '') +
@@ -1059,6 +1187,26 @@ class CMC_Document_Portal {
               document.getElementById('kpi-disapproved').textContent = allDocs.filter(d => d.status === 'disapproved').length;
 
               renderDocs();
+
+              if (isCeo) {
+                allUsers = json.data.users || [];
+                const uCount = document.getElementById('cmc-users-count');
+                if (uCount) uCount.textContent = allUsers.length;
+                const uTbody = document.getElementById('cmc-users-tbody');
+                if (uTbody) {
+                  uTbody.innerHTML = !allUsers.length
+                    ? '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:32px;">No registered portal users yet.</td></tr>'
+                    : allUsers.map(function(u) {
+                        return '<tr>' +
+                          '<td data-label="Name"><strong>' + esc(u.name) + '</strong></td>' +
+                          '<td data-label="Email">' + esc(u.email) + '</td>' +
+                          '<td data-label="Phone">' + esc(u.phone || '—') + '</td>' +
+                          '<td data-label="Registered">' + esc(u.registered) + '</td>' +
+                          '<td data-label="Documents"><strong>' + esc(String(u.doc_count)) + '</strong></td>' +
+                        '</tr>';
+                      }).join('');
+                }
+              }
 
               if (!isCeo) {
                 const notifs = json.data.notifications || [];
