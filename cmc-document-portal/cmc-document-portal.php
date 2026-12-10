@@ -632,14 +632,17 @@ class CMC_Document_Portal {
             button:disabled { opacity: 0.72; cursor: not-allowed !important; }
 
             @media (max-width: 900px) {
-              .cmc-p-wrap { padding: 20px 14px 56px; }
+              .cmc-p-wrap { padding: 16px 12px 92px; }
               .cmc-p-hero { padding: 36px 20px; }
               .cmc-p-hero h1 { font-size: 26px; }
               .cmc-dash-shell { grid-template-columns: 1fr; gap: 16px; }
-              .cmc-sidebar { position: static; padding: 16px; }
-              .cmc-side-nav { flex-direction: row; flex-wrap: wrap; gap: 8px; }
-              .cmc-side-btn { width: auto; flex: 1 1 auto; padding: 9px 12px; font-size: 13px; }
-              .cmc-side-logout { margin-top: 10px; padding-top: 10px; }
+              .cmc-sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; z-index: 9999; border-radius: 18px 18px 0 0; padding: 8px 12px; display: flex; align-items: center; justify-content: space-around; box-shadow: 0 -8px 28px rgba(15,23,42,0.22); }
+              .cmc-user-box { display: none; }
+              .cmc-side-nav { flex-direction: row; flex: 1; justify-content: space-around; gap: 4px; }
+              .cmc-side-logout { margin-top: 0; padding-top: 0; border-top: none; margin-left: 4px; }
+              .cmc-side-btn { width: auto; padding: 10px 14px; justify-content: center; position: relative; }
+              .cmc-side-label { display: none; }
+              .cmc-p-notif-dot { position: absolute; top: 4px; right: 6px; padding: 1px 5px; font-size: 10px; }
               .cmc-kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
               .cmc-toolbar { flex-direction: column; align-items: stretch; }
               .cmc-search-input { max-width: 100%; min-width: 0; }
@@ -792,76 +795,66 @@ class CMC_Document_Portal {
                     </div>
                   </div>
                   <nav class="cmc-side-nav">
-                    <button type="button" class="cmc-side-btn active" data-pane="docs">
+                    <button type="button" class="cmc-side-btn active" data-pane="docs" title="<?php echo $is_ceo ? 'All Client Documents' : 'My Documents'; ?>">
                       <span class="cmc-side-btn-left">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-                        <?php echo $is_ceo ? 'All Client Documents' : 'My Documents'; ?>
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                        <span class="cmc-side-label"><?php echo $is_ceo ? 'All Client Documents' : 'My Documents'; ?></span>
                       </span>
                     </button>
                     <?php if ($is_ceo): ?>
-                    <button type="button" class="cmc-side-btn" data-pane="users">
+                    <button type="button" class="cmc-side-btn" data-pane="users" title="Registered Users">
                       <span class="cmc-side-btn-left">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                        Registered Users
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        <span class="cmc-side-label">Registered Users</span>
                       </span>
                       <span class="cmc-p-notif-dot" id="cmc-users-count" style="background:rgba(255,255,255,0.2);">0</span>
                     </button>
                     <?php endif; ?>
                     <?php if (!$is_ceo): ?>
-                    <button type="button" class="cmc-side-btn" data-pane="upload">
+                    <button type="button" class="cmc-side-btn" data-pane="upload" title="Upload Document">
                       <span class="cmc-side-btn-left">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        Upload Document
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <span class="cmc-side-label">Upload Document</span>
                       </span>
                     </button>
-                    <button type="button" class="cmc-side-btn" data-pane="notifs">
+                    <button type="button" class="cmc-side-btn" data-pane="notifs" title="Notifications">
                       <span class="cmc-side-btn-left">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                        Notifications
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                        <span class="cmc-side-label">Notifications</span>
                       </span>
                       <span class="cmc-p-notif-dot" id="cmc-notif-count" style="display:none;">0</span>
                     </button>
                     <?php endif; ?>
                   </nav>
                   <div class="cmc-side-logout">
-                    <button type="button" class="cmc-side-btn" id="cmc-logout-btn">
+                    <button type="button" class="cmc-side-btn" id="cmc-logout-btn" title="Sign Out">
                       <span class="cmc-side-btn-left">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                        Sign Out
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        <span class="cmc-side-label">Sign Out</span>
                       </span>
                     </button>
                   </div>
                 </aside>
 
                 <main class="cmc-main-area">
-                  <div class="cmc-main-header">
-                    <h2><?php echo $is_ceo ? 'CEO Document Review Dashboard' : 'Document Dashboard'; ?></h2>
-                    <?php if ($is_ceo): ?>
-                    <button type="button" class="cmc-side-btn" data-pane="users">
-                      <span class="cmc-side-btn-left">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                        Registered Users
-                      </span>
-                      <span class="cmc-p-notif-dot" id="cmc-users-count" style="background:rgba(255,255,255,0.2);">0</span>
-                    </button>
-                    <?php endif; ?>
-                    <?php if (!$is_ceo): ?>
-                      <button type="button" class="cmc-p-btn" id="cmc-quick-upload-btn" style="padding:10px 18px;font-size:14px;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                        New Upload
-                      </button>
-                    <?php endif; ?>
-                  </div>
-
-                  <div class="cmc-kpi-grid" id="cmc-kpi-grid">
-                    <div class="cmc-kpi"><div class="cmc-kpi-label">Total</div><div class="cmc-kpi-val" id="kpi-total">0</div></div>
-                    <div class="cmc-kpi"><div class="cmc-kpi-label">Pending</div><div class="cmc-kpi-val" id="kpi-pending" style="color:#d97706;">0</div></div>
-                    <div class="cmc-kpi"><div class="cmc-kpi-label">Seen</div><div class="cmc-kpi-val" id="kpi-seen" style="color:#0284c7;">0</div></div>
-                    <div class="cmc-kpi"><div class="cmc-kpi-label">Approved</div><div class="cmc-kpi-val" id="kpi-approved" style="color:#16a34a;">0</div></div>
-                    <div class="cmc-kpi"><div class="cmc-kpi-label">Disapproved</div><div class="cmc-kpi-val" id="kpi-disapproved" style="color:#dc2626;">0</div></div>
-                  </div>
-
                   <div id="cmc-pane-docs">
+                    <div class="cmc-main-header">
+                      <h2><?php echo $is_ceo ? 'CEO Document Review Dashboard' : 'My Documents'; ?></h2>
+                      <?php if (!$is_ceo): ?>
+                        <button type="button" class="cmc-p-btn" id="cmc-quick-upload-btn" style="padding:10px 18px;font-size:14px;">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                          New Upload
+                        </button>
+                      <?php endif; ?>
+                    </div>
+
+                    <div class="cmc-kpi-grid" id="cmc-kpi-grid">
+                      <div class="cmc-kpi"><div class="cmc-kpi-label">Total</div><div class="cmc-kpi-val" id="kpi-total">0</div></div>
+                      <div class="cmc-kpi"><div class="cmc-kpi-label">Pending</div><div class="cmc-kpi-val" id="kpi-pending" style="color:#d97706;">0</div></div>
+                      <div class="cmc-kpi"><div class="cmc-kpi-label">Seen</div><div class="cmc-kpi-val" id="kpi-seen" style="color:#0284c7;">0</div></div>
+                      <div class="cmc-kpi"><div class="cmc-kpi-label">Approved</div><div class="cmc-kpi-val" id="kpi-approved" style="color:#16a34a;">0</div></div>
+                      <div class="cmc-kpi"><div class="cmc-kpi-label">Disapproved</div><div class="cmc-kpi-val" id="kpi-disapproved" style="color:#dc2626;">0</div></div>
+                    </div>
                     <div class="cmc-toolbar">
                       <input type="text" class="cmc-search-input" id="cmc-search-docs" placeholder="Search by title, purpose, or client...">
                       <select class="cmc-filter-select" id="cmc-filter-status">
