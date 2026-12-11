@@ -822,6 +822,12 @@ class CMC_Document_Portal {
     }
 
     public function render_portal_shortcode() {
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+        if (!headers_sent()) {
+            header('X-LiteSpeed-Cache-Control: no-cache');
+        }
         $nonce      = wp_create_nonce('cmc_portal_nonce');
         $ajax_url   = admin_url('admin-ajax.php');
         $logged_in  = is_user_logged_in();
