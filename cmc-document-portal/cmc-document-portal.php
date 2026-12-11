@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Compass Title19 Document Portal
  * Description: Secure client document upload, CEO review, approval/disapproval workflow, and notification portal for Compass Title19 Consultants LLC.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: Compass Title19 Consultants LLC
  */
 
@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CMC_PORTAL_VERSION', '1.0.0');
+define('CMC_PORTAL_VERSION', '1.1.0');
 define('CMC_PORTAL_CEO_EMAIL', 'medicaidhelp@cmctitle19.com');
 define('CMC_PORTAL_MAX_SIZE', 10 * 1024 * 1024); // 10MB
 
@@ -432,77 +432,107 @@ class CMC_Document_Portal {
         if (empty($title) || empty($purpose)) {
             wp_send_json_error(array('message' => 'Document title and purpose/reason are required.'));
         }
-        if (empty($_FILES['document']) || $_FILES['document']['error'] !== UPLOAD_ERR_OK) {
-            wp_send_json_error(array('message' => 'Please select a valid file to upload.'));
+        if (empty($_FILES['document']) || empty($_FILES['document']['name'])) {
+            wp_send_json_error(array('message' => 'Please select at least one file to upload.'));
         }
 
-        $file = $_FILES['document'];
-        if ($file['size'] > CMC_PORTAL_MAX_SIZE) {
-            wp_send_json_error(array('message' => 'File exceeds the 10MB maximum limit.'));
-        }
-
-        $allowed_exts = array('pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png');
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowed_exts, true)) {
-            wp_send_json_error(array('message' => 'Allowed file types: PDF, DOC, DOCX, JPG, PNG.'));
-        }
-
-        // Server-side magic-byte / MIME verification
-        $checked = wp_check_filetype_and_ext($file['tmp_name'], $file['name']);
-        if (empty($checked['ext']) || !in_array(strtolower($checked['ext']), $allowed_exts, true)) {
-            wp_send_json_error(array('message' => 'File content does not match an allowed document or image type.'));
-        }
-        $detected_mime = $checked['type'];
-        if (function_exists('finfo_open')) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            if ($finfo) {
-                $finfo_mime = finfo_file($finfo, $file['tmp_name']);
-                finfo_close($finfo);
-                if ($finfo_mime) $detected_mime = $finfo_mime;
+        // Normalize single or multi-file $_FILES['document']
+        $files_raw = $_FILES['document'];
+        $files = array();
+        if (is_array($files_raw['name'])) {
+            $count = count($files_raw['name']);
+            for ($i = 0; $i < $count; $i++) {
+                if ($files_raw['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
+                $files[] = array(
+                    'name'     => $files_raw['name'][$i],
+                    'type'     => $files_raw['type'][$i],
+                    'tmp_name' => $files_raw['tmp_name'][$i],
+                    'error'    => $files_raw['error'][$i],
+                    'size'     => $files_raw['size'][$i],
+                );
+            }
+        } else {
+            if ($files_raw['error'] !== UPLOAD_ERR_NO_FILE) {
+                $files[] = $files_raw;
             }
         }
 
+        if (empty($files)) {
+            wp_send_json_error(array('message' => 'Please select at least one valid file to upload.'));
+        }
+
+        $allowed_exts = array('pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png');
         $this->protect_upload_dir();
         $dir = $this->get_upload_dir();
-        $disk_name = wp_generate_uuid4() . '.' . $ext;
-        $dest = trailingslashit($dir) . $disk_name;
-
-        if (!move_uploaded_file($file['tmp_name'], $dest)) {
-            wp_send_json_error(array('message' => 'Failed to save uploaded file.'));
-        }
-
         $user_id = get_current_user_id();
-        $user = get_userdata($user_id);
-
         global $wpdb;
         $table = $wpdb->prefix . 'cmc_portal_documents';
-        $inserted = $wpdb->insert(
-            $table,
-            array(
-                'user_id'    => $user_id,
-                'title'      => $title,
-                'purpose'    => $purpose,
-                'file_name'  => sanitize_file_name($file['name']),
-                'file_path'  => $disk_name,
-                'mime_type'  => sanitize_mime_type($detected_mime),
-                'file_size'  => intval($file['size']),
-                'status'     => 'pending',
-                'created_at' => current_time('mysql'),
-            ),
-            array('%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
-        );
-        if ($inserted === false) {
-            @unlink($dest);
-            wp_send_json_error(array('message' => 'Could not save document record: ' . ($wpdb->last_error ?: 'Database error')));
+        $uploaded_count = 0;
+
+        foreach ($files as $file) {
+            if ($file['error'] !== UPLOAD_ERR_OK) {
+                wp_send_json_error(array('message' => 'Upload error for file: ' . sanitize_file_name($file['name'])));
+            }
+            if ($file['size'] > CMC_PORTAL_MAX_SIZE) {
+                wp_send_json_error(array('message' => sanitize_file_name($file['name']) . ' exceeds the 10MB maximum limit.'));
+            }
+
+            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            if (!in_array($ext, $allowed_exts, true)) {
+                wp_send_json_error(array('message' => sanitize_file_name($file['name']) . ' is not an allowed type (PDF, DOC, DOCX, JPG, PNG).'));
+            }
+
+            $checked = wp_check_filetype_and_ext($file['tmp_name'], $file['name']);
+            if (empty($checked['ext']) || !in_array(strtolower($checked['ext']), $allowed_exts, true)) {
+                wp_send_json_error(array('message' => sanitize_file_name($file['name']) . ' content does not match an allowed type.'));
+            }
+            $detected_mime = $checked['type'];
+            if (function_exists('finfo_open')) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                if ($finfo) {
+                    $finfo_mime = finfo_file($finfo, $file['tmp_name']);
+                    finfo_close($finfo);
+                    if ($finfo_mime) $detected_mime = $finfo_mime;
+                }
+            }
+
+            $disk_name = wp_generate_uuid4() . '.' . $ext;
+            $dest = trailingslashit($dir) . $disk_name;
+
+            if (!move_uploaded_file($file['tmp_name'], $dest)) {
+                wp_send_json_error(array('message' => 'Failed to save uploaded file: ' . sanitize_file_name($file['name'])));
+            }
+
+            $doc_title = count($files) > 1 ? $title . ' (' . sanitize_file_name($file['name']) . ')' : $title;
+            $inserted = $wpdb->insert(
+                $table,
+                array(
+                    'user_id'    => $user_id,
+                    'title'      => $doc_title,
+                    'purpose'    => $purpose,
+                    'file_name'  => sanitize_file_name($file['name']),
+                    'file_path'  => $disk_name,
+                    'mime_type'  => sanitize_mime_type($detected_mime),
+                    'file_size'  => intval($file['size']),
+                    'status'     => 'pending',
+                    'created_at' => current_time('mysql'),
+                ),
+                array('%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
+            );
+            if ($inserted === false) {
+                @unlink($dest);
+                wp_send_json_error(array('message' => 'Could not save document record: ' . ($wpdb->last_error ?: 'Database error')));
+            }
+            $new_doc_id = $wpdb->insert_id;
+            $this->log_audit('upload', $new_doc_id, 'Uploaded: ' . sanitize_file_name($file['name']), $user_id);
+            $uploaded_count++;
         }
-        $new_doc_id = $wpdb->insert_id;
-        $this->log_audit('upload', $new_doc_id, 'Uploaded: ' . sanitize_file_name($file['name']), $user_id);
 
         // Minimal-PII notification to CEO
-        $subject = 'New Client Document Ready for Review';
+        $subject = $uploaded_count > 1 ? 'New Client Documents Ready for Review' : 'New Client Document Ready for Review';
         $body_html = $this->build_email_html(
-            'New Document Uploaded',
-            '<p>A client has uploaded a new document to the Compass Title19 Client Portal.</p>'
+            $uploaded_count > 1 ? 'New Documents Uploaded' : 'New Document Uploaded',
+            '<p>A client has uploaded ' . $uploaded_count . ' new document(s) to the Compass Title19 Client Portal.</p>'
             . '<p>For privacy and security, please sign in to the portal to view, download, and review the submission.</p>',
             'Sign In to Review',
             home_url('/client-portal/')
@@ -510,7 +540,7 @@ class CMC_Document_Portal {
 
         $this->send_portal_email(CMC_PORTAL_CEO_EMAIL, $subject, $body_html);
 
-        wp_send_json_success(array('message' => 'Document uploaded successfully. The CEO has been notified.'));
+        wp_send_json_success(array('message' => $uploaded_count . ' document(s) uploaded successfully! Reloading...'));
     }
 
     public function ajax_get_data() {
@@ -1145,14 +1175,13 @@ class CMC_Document_Portal {
                         <thead>
                           <tr>
                             <?php if ($is_ceo): ?><th>Client</th><?php endif; ?>
-                            <th>Document &amp; Purpose</th>
+                            <th>Document</th>
                             <th>Status</th>
-                            <th>CEO Feedback</th>
-                            <th>Actions</th>
+                            <th>Details</th>
                           </tr>
                         </thead>
                         <tbody id="cmc-docs-tbody">
-                          <tr><td colspan="<?php echo $is_ceo ? 5 : 4; ?>">Loading documents...</td></tr>
+                          <tr><td colspan="<?php echo $is_ceo ? 4 : 3; ?>">Loading documents...</td></tr>
                         </tbody>
                       </table>
                     </div>
@@ -1173,11 +1202,11 @@ class CMC_Document_Portal {
                           <textarea name="purpose" rows="3" required placeholder="Briefly explain what this document is for..."></textarea>
                         </div>
                         <div class="cmc-p-field">
-                          <label>Document File (PDF, DOC, DOCX, JPG, PNG — Max 10MB)</label>
+                          <label>Document Files (PDF, DOC, DOCX, JPG, PNG — Max 10MB each, multiple allowed)</label>
                           <label class="cmc-dropzone" id="cmc-dropzone">
-                            <input type="file" name="document" id="cmc-file-input" required accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+                            <input type="file" name="document[]" id="cmc-file-input" multiple required accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
                             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1E3F70" stroke-width="2" style="margin-bottom:8px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                            <div id="cmc-file-label" style="font-size:14px;font-weight:600;color:#1E3F70;">Click to browse or drag &amp; drop file here</div>
+                            <div id="cmc-file-label" style="font-size:14px;font-weight:600;color:#1E3F70;">Click to browse or drag &amp; drop files here</div>
                           </label>
                         </div>
                         <button type="submit" class="cmc-p-btn cmc-p-btn-navy">Upload &amp; Notify CEO</button>
@@ -1230,6 +1259,13 @@ class CMC_Document_Portal {
                     </div>
                   </div>
                   <?php endif; ?>
+                  <!-- Document Detail & Review Modal -->
+                  <div class="cmc-p-modal-backdrop" id="cmc-doc-modal">
+                    <div class="cmc-p-modal" style="max-width:560px;max-height:90vh;overflow-y:auto;">
+                      <button type="button" class="cmc-p-close" id="cmc-close-doc-modal">&times;</button>
+                      <div id="cmc-doc-modal-body"></div>
+                    </div>
+                  </div>
                 </main>
               </div>
             <?php endif; ?>
@@ -1385,7 +1421,11 @@ class CMC_Document_Portal {
               const dropzone = document.getElementById('cmc-dropzone');
               if (fileInput) {
                 fileInput.addEventListener('change', () => {
-                  if (fileInput.files.length) fileLabel.textContent = fileInput.files[0].name;
+                  if (fileInput.files.length > 1) {
+                    fileLabel.textContent = fileInput.files.length + ' files selected';
+                  } else if (fileInput.files.length === 1) {
+                    fileLabel.textContent = fileInput.files[0].name;
+                  }
                 });
                 dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
                 dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
@@ -1394,7 +1434,9 @@ class CMC_Document_Portal {
                   dropzone.classList.remove('dragover');
                   if (e.dataTransfer.files.length) {
                     fileInput.files = e.dataTransfer.files;
-                    fileLabel.textContent = e.dataTransfer.files[0].name;
+                    fileLabel.textContent = e.dataTransfer.files.length > 1
+                      ? e.dataTransfer.files.length + ' files selected'
+                      : e.dataTransfer.files[0].name;
                   }
                 });
               }
@@ -1414,9 +1456,8 @@ class CMC_Document_Portal {
                   uploadMsg.textContent = json.data ? json.data.message : 'Error';
                   uploadMsg.className = 'cmc-p-msg ' + (json.success ? 'ok' : 'err');
                   if (json.success) {
-                    uploadForm.reset();
-                    if (fileLabel) fileLabel.textContent = 'Click to browse or drag & drop file here';
-                    await loadData();
+                    setTimeout(() => window.location.reload(), 600);
+                    return;
                   }
                 } catch (err) {
                   uploadMsg.textContent = 'Upload failed. Please try again.';
@@ -1447,7 +1488,40 @@ class CMC_Document_Portal {
                 await fetch(ajaxUrl, { method: 'POST', body: fd });
                 setBtnLoading(btn, false);
                 revModal.classList.remove('open');
-                loadData();
+                const docModal = document.getElementById('cmc-doc-modal');
+            const closeDocModal = document.getElementById('cmc-close-doc-modal');
+            if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
+
+            window.cmcOpenDocModal = function(id) {
+              const d = allDocs.find(x => Number(x.id) === Number(id));
+              if (!d) return;
+              const body = document.getElementById('cmc-doc-modal-body');
+              body.innerHTML =
+                '<div style="margin-bottom:14px;"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
+                '<h3 style="margin:0 0 6px;color:#1E3F70;font-size:20px;">' + esc(d.title) + '</h3>' +
+                '<div style="font-size:13px;color:#64748b;margin-bottom:16px;">File: ' + esc(d.file_name) + ' &bull; Uploaded: ' + esc(d.created_at) + '</div>' +
+                (isCeo ? '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;font-size:13px;"><strong>Client:</strong> ' + esc(d.user_name) + ' (' + esc(d.user_email) + ')<br><strong>Phone:</strong> ' + esc(d.user_phone || '—') + '</div>' : '') +
+                '<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Purpose / Reason</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;white-space:pre-wrap;">' + esc(d.purpose) + '</div></div>' +
+                '<div style="margin-bottom:18px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">CEO Feedback</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;">' + esc(d.ceo_note || 'No feedback yet.') + '</div></div>' +
+                '<div class="cmc-p-actions" style="margin-bottom:' + (isCeo ? '16px' : '0') + ';">' +
+                  '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank">View File</a>' +
+                  '<a class="cmc-p-sm-btn" href="' + d.download_url + '">Download File</a>' +
+                '</div>' +
+                (isCeo ? '<div style="border-top:1px solid #e2e8f0;padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;">' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="docModalCloseAndReview(' + d.id + ', \'approved\')">Approve</button>' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="docModalCloseAndReview(' + d.id + ', \'disapproved\')">Disapprove</button>' +
+                  '<button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete Document</button>' +
+                '</div>' : '');
+              docModal.classList.add('open');
+            };
+
+            window.docModalCloseAndReview = function(id, status) {
+              docModal.classList.remove('open');
+              window.cmcOpenReview(id, status);
+            };
+
+            loadData();
+            setInterval(loadData, 15000);
               });
             }
 
@@ -1468,20 +1542,15 @@ class CMC_Document_Portal {
 
               const tbody = document.getElementById('cmc-docs-tbody');
               if (!filtered.length) {
-                tbody.innerHTML = '<tr><td colspan="' + (isCeo ? 5 : 4) + '" style="text-align:center;color:#64748b;padding:32px;">No matching documents found.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="' + (isCeo ? 4 : 3) + '" style="text-align:center;color:#64748b;padding:32px;">No matching documents found.</td></tr>';
                 return;
               }
               tbody.innerHTML = filtered.map(function(d) {
-                return '<tr>' +
-                  (isCeo ? '<td data-label="Client"><strong>' + esc(d.user_name) + '</strong><br><small style="color:#64748b;">' + esc(d.user_email) + '</small><br><small style="color:#64748b;">' + esc(d.user_phone) + '</small></td>' : '') +
-                  '<td data-label="Document & Purpose"><strong>' + esc(d.title) + '</strong><br><small style="color:#475569;">Purpose: ' + esc(d.purpose) + '</small><br><small style="color:#94a3b8;">' + esc(d.file_name) + '</small></td>' +
+                return '<tr style="cursor:pointer;" onclick="window.cmcOpenDocModal(' + d.id + ')">' +
+                  (isCeo ? '<td data-label="Client"><strong>' + esc(d.user_name) + '</strong><br><small style="color:#64748b;">' + esc(d.user_email) + '</small></td>' : '') +
+                  '<td data-label="Document"><strong>' + esc(d.title) + '</strong><br><small style="color:#64748b;">' + esc(d.file_name) + '</small></td>' +
                   '<td data-label="Status"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></td>' +
-                  '<td data-label="CEO Feedback">' + esc(d.ceo_note || '—') + '</td>' +
-                  '<td data-label="Actions" class="cmc-p-actions">' +
-                    '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> View</a>' +
-                    '<a class="cmc-p-sm-btn" href="' + d.download_url + '"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Download</a>' +
-                    (isCeo ? '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="window.cmcOpenReview(' + d.id + ', \'approved\')">Approve</button><button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="window.cmcOpenReview(' + d.id + ', \'disapproved\')">Disapprove</button><button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete</button>' : '') +
-                  '</td>' +
+                  '<td data-label="Details"><button type="button" class="cmc-p-sm-btn" onclick="event.stopPropagation();window.cmcOpenDocModal(' + d.id + ')">' + (isCeo ? 'Review' : 'View Details') + '</button></td>' +
                 '</tr>';
               }).join('');
             }
@@ -1561,7 +1630,40 @@ class CMC_Document_Portal {
               fd.append('nonce', nonce);
               fd.append('doc_id', id);
               await fetch(ajaxUrl, { method: 'POST', body: fd });
-              loadData();
+              const docModal = document.getElementById('cmc-doc-modal');
+            const closeDocModal = document.getElementById('cmc-close-doc-modal');
+            if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
+
+            window.cmcOpenDocModal = function(id) {
+              const d = allDocs.find(x => Number(x.id) === Number(id));
+              if (!d) return;
+              const body = document.getElementById('cmc-doc-modal-body');
+              body.innerHTML =
+                '<div style="margin-bottom:14px;"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
+                '<h3 style="margin:0 0 6px;color:#1E3F70;font-size:20px;">' + esc(d.title) + '</h3>' +
+                '<div style="font-size:13px;color:#64748b;margin-bottom:16px;">File: ' + esc(d.file_name) + ' &bull; Uploaded: ' + esc(d.created_at) + '</div>' +
+                (isCeo ? '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;font-size:13px;"><strong>Client:</strong> ' + esc(d.user_name) + ' (' + esc(d.user_email) + ')<br><strong>Phone:</strong> ' + esc(d.user_phone || '—') + '</div>' : '') +
+                '<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Purpose / Reason</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;white-space:pre-wrap;">' + esc(d.purpose) + '</div></div>' +
+                '<div style="margin-bottom:18px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">CEO Feedback</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;">' + esc(d.ceo_note || 'No feedback yet.') + '</div></div>' +
+                '<div class="cmc-p-actions" style="margin-bottom:' + (isCeo ? '16px' : '0') + ';">' +
+                  '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank">View File</a>' +
+                  '<a class="cmc-p-sm-btn" href="' + d.download_url + '">Download File</a>' +
+                '</div>' +
+                (isCeo ? '<div style="border-top:1px solid #e2e8f0;padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;">' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="docModalCloseAndReview(' + d.id + ', \'approved\')">Approve</button>' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="docModalCloseAndReview(' + d.id + ', \'disapproved\')">Disapprove</button>' +
+                  '<button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete Document</button>' +
+                '</div>' : '');
+              docModal.classList.add('open');
+            };
+
+            window.docModalCloseAndReview = function(id, status) {
+              docModal.classList.remove('open');
+              window.cmcOpenReview(id, status);
+            };
+
+            loadData();
+            setInterval(loadData, 15000);
             };
 
             window.cmcDeleteUser = async function(uid, btn) {
@@ -1572,10 +1674,76 @@ class CMC_Document_Portal {
               fd.append('nonce', nonce);
               fd.append('user_id', uid);
               await fetch(ajaxUrl, { method: 'POST', body: fd });
-              loadData();
+              const docModal = document.getElementById('cmc-doc-modal');
+            const closeDocModal = document.getElementById('cmc-close-doc-modal');
+            if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
+
+            window.cmcOpenDocModal = function(id) {
+              const d = allDocs.find(x => Number(x.id) === Number(id));
+              if (!d) return;
+              const body = document.getElementById('cmc-doc-modal-body');
+              body.innerHTML =
+                '<div style="margin-bottom:14px;"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
+                '<h3 style="margin:0 0 6px;color:#1E3F70;font-size:20px;">' + esc(d.title) + '</h3>' +
+                '<div style="font-size:13px;color:#64748b;margin-bottom:16px;">File: ' + esc(d.file_name) + ' &bull; Uploaded: ' + esc(d.created_at) + '</div>' +
+                (isCeo ? '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;font-size:13px;"><strong>Client:</strong> ' + esc(d.user_name) + ' (' + esc(d.user_email) + ')<br><strong>Phone:</strong> ' + esc(d.user_phone || '—') + '</div>' : '') +
+                '<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Purpose / Reason</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;white-space:pre-wrap;">' + esc(d.purpose) + '</div></div>' +
+                '<div style="margin-bottom:18px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">CEO Feedback</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;">' + esc(d.ceo_note || 'No feedback yet.') + '</div></div>' +
+                '<div class="cmc-p-actions" style="margin-bottom:' + (isCeo ? '16px' : '0') + ';">' +
+                  '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank">View File</a>' +
+                  '<a class="cmc-p-sm-btn" href="' + d.download_url + '">Download File</a>' +
+                '</div>' +
+                (isCeo ? '<div style="border-top:1px solid #e2e8f0;padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;">' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="docModalCloseAndReview(' + d.id + ', \'approved\')">Approve</button>' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="docModalCloseAndReview(' + d.id + ', \'disapproved\')">Disapprove</button>' +
+                  '<button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete Document</button>' +
+                '</div>' : '');
+              docModal.classList.add('open');
+            };
+
+            window.docModalCloseAndReview = function(id, status) {
+              docModal.classList.remove('open');
+              window.cmcOpenReview(id, status);
             };
 
             loadData();
+            setInterval(loadData, 15000);
+            };
+
+            const docModal = document.getElementById('cmc-doc-modal');
+            const closeDocModal = document.getElementById('cmc-close-doc-modal');
+            if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
+
+            window.cmcOpenDocModal = function(id) {
+              const d = allDocs.find(x => Number(x.id) === Number(id));
+              if (!d) return;
+              const body = document.getElementById('cmc-doc-modal-body');
+              body.innerHTML =
+                '<div style="margin-bottom:14px;"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
+                '<h3 style="margin:0 0 6px;color:#1E3F70;font-size:20px;">' + esc(d.title) + '</h3>' +
+                '<div style="font-size:13px;color:#64748b;margin-bottom:16px;">File: ' + esc(d.file_name) + ' &bull; Uploaded: ' + esc(d.created_at) + '</div>' +
+                (isCeo ? '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;font-size:13px;"><strong>Client:</strong> ' + esc(d.user_name) + ' (' + esc(d.user_email) + ')<br><strong>Phone:</strong> ' + esc(d.user_phone || '—') + '</div>' : '') +
+                '<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Purpose / Reason</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;white-space:pre-wrap;">' + esc(d.purpose) + '</div></div>' +
+                '<div style="margin-bottom:18px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">CEO Feedback</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;">' + esc(d.ceo_note || 'No feedback yet.') + '</div></div>' +
+                '<div class="cmc-p-actions" style="margin-bottom:' + (isCeo ? '16px' : '0') + ';">' +
+                  '<a class="cmc-p-sm-btn" href="' + d.view_url + '" target="_blank">View File</a>' +
+                  '<a class="cmc-p-sm-btn" href="' + d.download_url + '">Download File</a>' +
+                '</div>' +
+                (isCeo ? '<div style="border-top:1px solid #e2e8f0;padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;">' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="docModalCloseAndReview(' + d.id + ', \'approved\')">Approve</button>' +
+                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="docModalCloseAndReview(' + d.id + ', \'disapproved\')">Disapprove</button>' +
+                  '<button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete Document</button>' +
+                '</div>' : '');
+              docModal.classList.add('open');
+            };
+
+            window.docModalCloseAndReview = function(id, status) {
+              docModal.classList.remove('open');
+              window.cmcOpenReview(id, status);
+            };
+
+            loadData();
+            setInterval(loadData, 15000);
           })();
           </script>
         </div>
