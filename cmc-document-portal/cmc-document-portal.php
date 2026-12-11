@@ -990,9 +990,9 @@ class CMC_Document_Portal {
             .cmc-kpi-val { font-size: 26px; font-weight: 800; color: #1E3F70; margin-top: 6px; }
 
             /* Toolbar & Table */
-            .cmc-toolbar { display: flex; flex-wrap: nowrap; gap: 10px; margin-bottom: 16px; align-items: center; justify-content: space-between; }
-            .cmc-search-input { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; min-width: 0; flex: 1; background: #fff; }
-            .cmc-filter-select { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; background: #fff; color: #0f172a; font-weight: 600; flex-shrink: 0; }
+            .cmc-toolbar { display: flex; flex-wrap: nowrap; gap: 12px; margin-bottom: 16px; align-items: center; width: 100%; box-sizing: border-box; }
+            .cmc-search-input { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; min-width: 0; flex: 1 1 0; width: 100%; max-width: none; background: #fff; box-sizing: border-box; }
+            .cmc-filter-select { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; min-width: 0; flex: 1 1 0; width: 100%; max-width: none; background: #fff; color: #0f172a; font-weight: 600; box-sizing: border-box; }
             .cmc-p-table-wrap { overflow-x: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 16px rgba(15,23,42,0.04); }
             table.cmc-p-table { width: 100%; border-collapse: collapse; font-size: 14px; }
             table.cmc-p-table th { background: #f8fafc; text-align: left; padding: 14px 18px; font-weight: 700; color: #1E3F70; border-bottom: 1px solid #e2e8f0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
