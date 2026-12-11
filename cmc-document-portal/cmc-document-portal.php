@@ -1683,12 +1683,20 @@ class CMC_Document_Portal {
             window.cmcDeleteDoc = async function(id, btn) {
               if (!confirm('Are you sure you want to permanently delete this document?')) return;
               setBtnLoading(btn, true, 'Deleting...');
-              const fd = new FormData();
-              fd.append('action', 'cmc_portal_delete_doc');
-              fd.append('nonce', nonce);
-              fd.append('doc_id', id);
-              await fetch(ajaxUrl, { method: 'POST', body: fd });
-              const docModal = document.getElementById('cmc-doc-modal');
+              try {
+                const fd = new FormData();
+                fd.append('action', 'cmc_portal_delete_doc');
+                fd.append('nonce', nonce);
+                fd.append('doc_id', id);
+                await fetch(ajaxUrl, { method: 'POST', body: fd });
+                if (docModal) docModal.classList.remove('open');
+                await loadData();
+              } finally {
+                setBtnLoading(btn, false);
+              }
+            };
+
+            const docModal = document.getElementById('cmc-doc-modal');
             const closeDocModal = document.getElementById('cmc-close-doc-modal');
             if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
 
