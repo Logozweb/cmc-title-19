@@ -1750,45 +1750,6 @@ class CMC_Document_Portal {
               }
             };
 
-            window.cmcOpenDocModal = function(id) {
-              const d = allDocs.find(x => Number(x.id) === Number(id));
-              if (!d) return;
-              const filesList = (d.files && d.files.length) ? d.files : [{ file_name: d.file_name, view_url: d.view_url, download_url: d.download_url }];
-              const filesHtml = filesList.map(function(f, idx) {
-                return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;flex-wrap:wrap;">' +
-                  '<span style="font-size:13px;font-weight:600;color:#0f172a;word-break:break-all;">' + (idx + 1) + '. ' + esc(f.file_name) + '</span>' +
-                  '<div class="cmc-p-actions">' +
-                    '<a class="cmc-p-sm-btn" href="' + f.view_url + '" target="_blank">View</a>' +
-                    '<a class="cmc-p-sm-btn" href="' + f.download_url + '">Download</a>' +
-                  '</div>' +
-                '</div>';
-              }).join('');
-              const body = document.getElementById('cmc-doc-modal-body');
-              body.innerHTML =
-                '<div style="margin-bottom:14px;"><span class="cmc-status cmc-status-' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
-                '<h3 style="margin:0 0 6px;color:#1E3F70;font-size:20px;">' + esc(d.title) + '</h3>' +
-                '<div style="font-size:13px;color:#64748b;margin-bottom:16px;">Uploaded: ' + esc(d.created_at) + ' &bull; ' + filesList.length + ' file(s)</div>' +
-                (isCeo ? '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;font-size:13px;"><strong>Client:</strong> ' + esc(d.user_name) + ' (' + esc(d.user_email) + ')<br><strong>Phone:</strong> ' + esc(d.user_phone || '—') + '</div>' : '') +
-                '<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Purpose / Reason</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;white-space:pre-wrap;">' + esc(d.purpose) + '</div></div>' +
-                '<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">CEO Feedback</div><div style="font-size:14px;color:#0f172a;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;">' + esc(d.ceo_note || 'No feedback yet.') + '</div></div>' +
-                '<div style="margin-bottom:' + (isCeo ? '16px' : '0') + ';"><div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:6px;">Attached Files (' + filesList.length + ')</div>' + filesHtml + '</div>' +
-                (isCeo ? '<div style="border-top:1px solid #e2e8f0;padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;">' +
-                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-approve" onclick="docModalCloseAndReview(' + d.id + ', \'approved\')">Approve</button>' +
-                  '<button type="button" class="cmc-p-sm-btn cmc-p-sm-disapprove" onclick="docModalCloseAndReview(' + d.id + ', \'disapproved\')">Disapprove</button>' +
-                  '<button type="button" class="cmc-p-sm-btn" style="color:#dc2626;border-color:#fecaca;" onclick="window.cmcDeleteDoc(' + d.id + ', this)">Delete Document</button>' +
-                '</div>' : '');
-              docModal.classList.add('open');
-            };
-
-            window.docModalCloseAndReview = function(id, status) {
-              docModal.classList.remove('open');
-              window.cmcOpenReview(id, status);
-            };
-
-            loadData();
-            setInterval(loadData, 15000);
-            };
-
             const docModal = document.getElementById('cmc-doc-modal');
             const closeDocModal = document.getElementById('cmc-close-doc-modal');
             if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
