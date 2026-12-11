@@ -1735,21 +1735,20 @@ class CMC_Document_Portal {
               window.cmcOpenReview(id, status);
             };
 
-            loadData();
-            setInterval(loadData, 15000);
-            };
-
             window.cmcDeleteUser = async function(uid, btn) {
               if (!confirm('Are you sure you want to delete this user and all their uploaded documents?')) return;
               setBtnLoading(btn, true, 'Deleting...');
-              const fd = new FormData();
-              fd.append('action', 'cmc_portal_delete_user');
-              fd.append('nonce', nonce);
-              fd.append('user_id', uid);
-              await fetch(ajaxUrl, { method: 'POST', body: fd });
-              const docModal = document.getElementById('cmc-doc-modal');
-            const closeDocModal = document.getElementById('cmc-close-doc-modal');
-            if (closeDocModal) closeDocModal.addEventListener('click', () => docModal.classList.remove('open'));
+              try {
+                const fd = new FormData();
+                fd.append('action', 'cmc_portal_delete_user');
+                fd.append('nonce', nonce);
+                fd.append('user_id', uid);
+                await fetch(ajaxUrl, { method: 'POST', body: fd });
+                await loadData();
+              } finally {
+                setBtnLoading(btn, false);
+              }
+            };
 
             window.cmcOpenDocModal = function(id) {
               const d = allDocs.find(x => Number(x.id) === Number(id));
