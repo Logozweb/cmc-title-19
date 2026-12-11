@@ -811,12 +811,12 @@ class CMC_Document_Portal {
         $user = get_userdata($user_id);
         if ($user && !empty($user->user_email)) {
             $body_html = $this->build_email_html(
-                'Portal Status Update',
-                '<p>Hello ' . esc_html($user->display_name) . ',</p><p>There is a new status update on your document in the Compass Title19 Client Portal. For your privacy, please sign in to view the details and any feedback.</p>',
-                'Open Client Portal',
+                'Document Update',
+                '<p>Hello ' . esc_html($user->display_name) . ',</p><p>Your document submission has a new status update in your Compass Title19 Client Portal. Sign in to view the update.</p>',
+                'View in Client Portal',
                 home_url('/client-portal/')
             );
-            $this->send_portal_email($user->user_email, 'Document Status Update - Compass Title19', $body_html);
+            $this->send_portal_email($user->user_email, 'Your document status has been updated', $body_html);
         }
     }
 
@@ -1018,8 +1018,10 @@ class CMC_Document_Portal {
             /* Modal */
             .cmc-p-modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.65); display: none; align-items: center; justify-content: center; z-index: 99999; padding: 16px; backdrop-filter: blur(2px); }
             .cmc-p-modal-backdrop.open { display: flex; }
-            .cmc-p-modal { background: #fff; border-radius: 18px; width: 100%; max-width: 440px; padding: 30px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.25); }
-            .cmc-p-close { position: absolute; top: 14px; right: 16px; background: none; border: none; font-size: 22px; color: #64748b; cursor: pointer; }
+            .cmc-p-modal { background: #fff; border-radius: 18px; width: 100%; max-width: 440px; padding: 28px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.25); box-sizing: border-box; }
+            #cmc-doc-modal .cmc-p-modal { max-width: 560px; height: 80vh; max-height: 80vh; overflow-y: auto; }
+            .cmc-p-close { position: absolute; top: 14px; right: 14px; width: 32px !important; height: 32px !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; background: #f1f5f9 !important; border: none !important; border-radius: 8px !important; font-size: 20px !important; line-height: 1 !important; color: #475569 !important; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+            .cmc-p-close:hover { background: #e2e8f0 !important; color: #0f172a !important; }
             .cmc-p-tabs { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 20px; gap: 12px; }
             .cmc-p-tab { flex: 1; padding: 10px; text-align: center; font-weight: 700; font-size: 14px; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; background: none; border-top: none; border-left: none; border-right: none; }
             .cmc-p-tab.active { color: #1E3F70; border-bottom-color: #1E3F70; }
@@ -1308,8 +1310,8 @@ class CMC_Document_Portal {
                   <?php endif; ?>
                   <!-- Document Detail & Review Modal -->
                   <div class="cmc-p-modal-backdrop" id="cmc-doc-modal">
-                    <div class="cmc-p-modal" style="max-width:560px;max-height:90vh;overflow-y:auto;">
-                      <button type="button" class="cmc-p-close" id="cmc-close-doc-modal">&times;</button>
+                    <div class="cmc-p-modal">
+                      <button type="button" class="cmc-p-close" id="cmc-close-doc-modal" aria-label="Close">&times;</button>
                       <div id="cmc-doc-modal-body"></div>
                     </div>
                   </div>
